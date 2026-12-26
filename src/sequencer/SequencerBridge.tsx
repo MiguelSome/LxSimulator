@@ -65,23 +65,27 @@ export function SequencerBridge({
       recordCue: (name) => {
         const state = useConsoleStore.getState();
         const snapshot = sequencerRef.current?.getSnapshot() ?? {};
-        const number = state.show.cues.reduce((max, cue) => Math.max(max, cue.number), 0) + 1;
-        const cue = {
-          id: `cue-${Date.now()}`,
-          name: name ?? `Cue ${number}`,
-          number,
-          fadeTime: 1,
-          delay: 0,
-          curve: 's-curve' as const,
-          states: snapshot,
-        };
-        state.addCue(cue);
-        state.setActiveCue(cue.id);
+        if (state.activeCueId) {
+          state.updateCue(state.activeCueId, { states: snapshot });
+        } else {
+          const number = state.show.cues.reduce((max, cue) => Math.max(max, cue.number), 0) + 1;
+          const cue = {
+            id: `cue-${Date.now()}`,
+            name: name ?? `Cue ${number}`,
+            number,
+            fadeTime: 1,
+            delay: 0,
+            curve: 's-curve' as const,
+            states: snapshot,
+          };
+          state.addCue(cue);
+          state.setActiveCue(cue.id);
+        }
       },
       clear: () => {
         const state = useConsoleStore.getState();
         state.setActiveCue(null);
-        state.setProgrammer({});
+        state.clearProgrammer();
       },
       locate: () => {
         const state = useConsoleStore.getState();
@@ -113,7 +117,13 @@ export function SequencerBridge({
     sequencerRef.current = sequencer;
 
     const syncFromStore = (state: ConsoleState) => {
-      sequencer.sync(state.show, state.selection, state.programmer, state.activeCueId);
+      sequencer.sync(
+        state.show,
+        state.selection,
+        state.programmer,
+        state.activeCueId,
+        state.fixtureProgrammer,
+      );
       manager.sync(state.show, state.selection, state.showSelectionRings);
       modelManager.sync(state.show.models ?? [], state.modelSelection, state.showSelectionRings);
     };

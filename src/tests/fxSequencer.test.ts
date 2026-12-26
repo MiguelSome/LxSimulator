@@ -68,6 +68,60 @@ describe('Secuenciador de cues', () => {
     expect(snapshot['fix-02']!.dimmer).toBeCloseTo(0.9);
   });
 
+  it('conserva la edición de cada foco al cambiar la selección', () => {
+    useConsoleStore.getState().resetShow();
+    const store = useConsoleStore.getState();
+    store.setSelection(['fix-01']);
+    store.setProgrammer({ dimmer: 0.25, color: '#00FF88' });
+
+    useConsoleStore.getState().setSelection(['fix-02']);
+    expect(useConsoleStore.getState().programmer).toMatchObject({
+      dimmer: 0.9,
+      color: '#FF2FD0',
+    });
+
+    useConsoleStore.getState().setSelection(['fix-01']);
+    expect(useConsoleStore.getState().programmer).toMatchObject({
+      dimmer: 0.25,
+      color: '#00FF88',
+    });
+  });
+
+  it('guarda automáticamente las ediciones en la cue activa y las restaura al volver', () => {
+    useConsoleStore.getState().resetShow();
+    const store = useConsoleStore.getState();
+    store.setActiveCue('cue-1');
+    store.setSelection(['fix-01']);
+    store.setProgrammer({ dimmer: 0, color: '#FFFFFF' });
+
+    useConsoleStore.getState().setActiveCue('cue-2');
+    useConsoleStore.getState().setActiveCue('cue-1');
+    useConsoleStore.getState().setSelection(['fix-01']);
+
+    const cue = useConsoleStore.getState().show.cues.find((item) => item.id === 'cue-1');
+    expect(cue?.states['fix-01']).toMatchObject({ dimmer: 0, color: '#FFFFFF' });
+    expect(useConsoleStore.getState().programmer).toMatchObject({ dimmer: 0, color: '#FFFFFF' });
+  });
+
+  it('aplica y graba ediciones independientes por fixture', () => {
+    const show = createDefaultShow();
+    const sequencer = new CueSequencer(show);
+    sequencer.sync(
+      show,
+      ['fix-01'],
+      { dimmer: 0.25 },
+      show.cues[0]!.id,
+      {
+        'fix-01': { dimmer: 0.25, color: '#00FF88' },
+        'fix-02': { dimmer: 0.6, pan: 45 },
+      },
+    );
+    sequencer.tick(3, 3);
+    const snapshot = sequencer.getSnapshot();
+    expect(snapshot['fix-01']).toMatchObject({ dimmer: 0.25, color: '#00FF88' });
+    expect(snapshot['fix-02']).toMatchObject({ dimmer: 0.6, pan: 45 });
+  });
+
   it('soporta Undo/Redo al grabar y borrar cues', () => {
     useConsoleStore.getState().resetShow();
     const before = useConsoleStore.getState().show.cues.length;

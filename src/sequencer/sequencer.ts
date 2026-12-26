@@ -43,6 +43,7 @@ export class CueSequencer {
   private show: ShowFile;
   private selection: string[] = [];
   private programmer: FixtureStatePatch = {};
+  private fixtureProgrammer: Record<string, FixtureStatePatch> = {};
   private activeCueId: string | null = null;
   private baseStates: Record<string, FixtureState> = {};
   private fromStates: Record<string, FixtureState> = {};
@@ -68,6 +69,7 @@ export class CueSequencer {
     selection: readonly string[],
     programmer: FixtureStatePatch,
     activeCueId: string | null,
+    fixtureProgrammer: Record<string, FixtureStatePatch> = {},
   ): void {
     const cueChanged = activeCueId !== this.activeCueId;
     const structureChanged = show.patch !== this.show.patch || show.cues !== this.show.cues;
@@ -75,6 +77,7 @@ export class CueSequencer {
     this.show = show;
     this.selection = [...selection];
     this.programmer = { ...programmer };
+    this.fixtureProgrammer = { ...fixtureProgrammer };
     this.activeCueId = activeCueId;
 
     if (cueChanged) {
@@ -100,6 +103,7 @@ export class CueSequencer {
       );
       for (const [id, state] of Object.entries(this.toStates)) {
         if (!this.baseStates[id]) this.baseStates[id] = { ...state };
+        else this.baseStates[id] = { ...state };
       }
       for (const id of Object.keys(this.baseStates)) {
         if (!this.toStates[id]) delete this.baseStates[id];
@@ -144,7 +148,9 @@ export class CueSequencer {
       } else {
         Object.assign(pre, state);
       }
-      if (selected.has(id)) Object.assign(pre, this.programmer);
+      if (selected.has(id)) {
+        Object.assign(pre, this.fixtureProgrammer[id] ?? this.programmer);
+      }
     }
     for (const id of Object.keys(this.preFx)) {
       if (!this.baseStates[id]) delete this.preFx[id];
@@ -165,7 +171,10 @@ export class CueSequencer {
     const selected = new Set(this.selection);
     const snapshot: Record<string, FixtureState> = {};
     for (const [id, state] of Object.entries(this.baseStates)) {
-      snapshot[id] = selected.has(id) ? { ...state, ...this.programmer } : { ...state };
+      const patch = selected.has(id)
+        ? (this.fixtureProgrammer[id] ?? this.programmer)
+        : (this.fixtureProgrammer[id] ?? {});
+      snapshot[id] = { ...state, ...patch };
     }
     return snapshot;
   }

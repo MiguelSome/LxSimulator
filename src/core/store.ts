@@ -27,6 +27,8 @@ export interface ConsoleState {
   modelSelection: string | null;
   /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
   programmer: FixtureStatePatch;
+  /** Ediciones pendientes del programador conservadas por foco al cambiar la selección. */
+  fixtureProgrammer: Record<string, FixtureStatePatch>;
   activeCueId: string | null;
   cameraPreset: CameraPreset;
   showGrid: boolean;
@@ -39,6 +41,7 @@ export interface ConsoleState {
   setSelection: (ids: string[]) => void;
   selectByMode: (mode: SelectionMode) => void;
   setProgrammer: (patch: FixtureStatePatch) => void;
+  clearProgrammer: () => void;
   setActiveCue: (cueId: string | null) => void;
   setAtmosphere: (patch: Partial<NonNullable<ShowFile['atmosphere']>>) => void;
 
@@ -94,6 +97,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   selection: ['fix-01'],
   modelSelection: null,
   programmer: {},
+  fixtureProgrammer: {},
   activeCueId: 'cue-1',
   cameraPreset: 'foh',
   showGrid: true,
@@ -106,7 +110,18 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
 
   setSelection: (ids) => {
     const valid = new Set(get().show.patch.map((f) => f.id));
-    set({ selection: ids.filter((id) => valid.has(id)), modelSelection: null, programmer: {} });
+    set((state) => {
+      const selection = ids.filter((id) => valid.has(id));
+      const activeCue = state.show.cues.find((cue) => cue.id === state.activeCueId);
+      const programmer = selection.length === 1
+        ? {
+            ...(activeCue?.states[selection[0]!]
+              ?? state.fixtureProgrammer[selection[0]!]
+              ?? {}),
+          }
+        : {};
+      return { selection, modelSelection: null, programmer };
+    });
   },
 
   setModelSelection: (id) =>
@@ -114,6 +129,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       modelSelection: id && state.show.models?.some((m) => m.id === id) ? id : null,
       selection: [],
       programmer: {},
+      fixtureProgrammer: state.fixtureProgrammer,
     })),
 
   selectByMode: (mode) => {
@@ -139,9 +155,44 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   },
 
   setProgrammer: (patch) =>
-    set((state) => ({ programmer: { ...state.programmer, ...patch } })),
+    set((state) => {
+      const programmer = { ...state.programmer, ...patch };
+      const fixtureProgrammer = { ...state.fixtureProgrammer };
+      const activeCue = state.show.cues.find((cue) => cue.id === state.activeCueId);
+      let show = state.show;
+      for (const id of state.selection) {
+        fixtureProgrammer[id] = { ...(fixtureProgrammer[id] ?? {}), ...patch };
+        if (activeCue) {
+          show = {
+            ...show,
+            cues: show.cues.map((cue) => cue.id === activeCue.id
+              ? {
+                  ...cue,
+                  states: {
+                    ...cue.states,
+                    [id]: { ...(cue.states[id] ?? {}), ...patch },
+                  },
+                }
+              : cue),
+          };
+        }
+      }
+      return activeCue
+        ? { ...commitShow(state, show), programmer, fixtureProgrammer }
+        : { programmer, fixtureProgrammer };
+    }),
 
-  setActiveCue: (activeCueId) => set({ activeCueId }),
+  clearProgrammer: () =>
+    set({ programmer: {}, fixtureProgrammer: {} }),
+
+  setActiveCue: (activeCueId) =>
+    set((state) => {
+      const activeCue = state.show.cues.find((cue) => cue.id === activeCueId);
+      const programmer = state.selection.length === 1
+        ? { ...(activeCue?.states[state.selection[0]!] ?? {}) }
+        : {};
+      return { activeCueId, programmer, fixtureProgrammer: {} };
+    }),
 
   setAtmosphere: (patch) =>
     set((state) => ({
@@ -189,6 +240,9 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
         patch: state.show.patch.filter((f) => f.id !== id),
       }),
       selection: state.selection.filter((sel) => sel !== id),
+      fixtureProgrammer: Object.fromEntries(
+        Object.entries(state.fixtureProgrammer).filter(([fixtureId]) => fixtureId !== id),
+      ),
     })),
 
   updatePatchEntry: (id, patch) =>
@@ -294,6 +348,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       modelSelection: null,
       activeCueId: null,
       programmer: {},
+      fixtureProgrammer: {},
     });
   },
 
@@ -305,6 +360,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       modelSelection: null,
       activeCueId: 'cue-1',
       programmer: {},
+      fixtureProgrammer: {},
       cameraPreset: 'foh',
     }),
 }));
