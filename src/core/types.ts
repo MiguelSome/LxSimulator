@@ -29,6 +29,15 @@ export interface Stage {
   trusses: Truss[];
 }
 
+/** Figura de referencia (intérprete) situada sobre el escenario para visualizar la luz. */
+export interface StageModel {
+  id: string;
+  name: string;
+  position: Vec3; // metros, base de los pies (Y = 0 sobre el tablado)
+  height: number; // metros, estatura total del maniquí
+  rotationY?: number; // grados, 0 = mirando al público (+Z)
+}
+
 export type FixtureType =
   | 'moving-head-beam'
   | 'moving-head-spot'
@@ -114,6 +123,7 @@ export interface ShowFile {
   cues: Cue[];
   fx?: FxDefinition[];
   atmosphere?: AtmosphereSettings;
+  models?: StageModel[];
 }
 
 export type ConsoleMode = 'build' | 'show';

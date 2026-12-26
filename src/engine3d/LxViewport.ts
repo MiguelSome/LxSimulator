@@ -32,6 +32,39 @@ export class LxViewport {
   private gizmo: TransformControls | null = null;
   private gizmoTarget: THREE.Object3D | null = null;
   private onGizmoMove: ((position: THREE.Vector3) => void) | null = null;
+  private onModelPick: ((id: string | null) => void) | null = null;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly handleCanvasPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const hits = this.raycaster.intersectObjects(this.scene.children, true);
+    const modelHit = hits.find((hit) => {
+      let object: THREE.Object3D | null = hit.object;
+      while (object) {
+        if (typeof object.userData.modelId === 'string') return true;
+        object = object.parent;
+      }
+      return false;
+    });
+    if (!modelHit) {
+      this.onModelPick?.(null);
+      return;
+    }
+    let object: THREE.Object3D | null = modelHit.object;
+    while (object) {
+      if (typeof object.userData.modelId === 'string') {
+        this.onModelPick?.(object.userData.modelId);
+        return;
+      }
+      object = object.parent;
+    }
+  };
   private rafId = 0;
   private lastTimestamp = 0;
   private elapsedTime = 0;
@@ -66,6 +99,7 @@ export class LxViewport {
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
+    this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
     this.resize();
 
     this.syncStage(show, helpers);
@@ -100,6 +134,10 @@ export class LxViewport {
 
   setCameraPreset(preset: CameraPreset, stage: ShowFile['stage']): void {
     this.cameraRig.setPreset(preset, stage);
+  }
+
+  setModelPickCallback(callback?: (id: string | null) => void): void {
+    this.onModelPick = callback ?? null;
   }
 
   /** Gizmo de traslación para el foco seleccionado en modo Construcción. */
@@ -170,6 +208,7 @@ export class LxViewport {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
+    this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.frameCallbacks.clear();
     this.setGizmoTarget(null);
     this.stageAssembly?.dispose();

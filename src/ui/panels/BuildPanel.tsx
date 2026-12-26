@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createPatchEntry, useConsoleStore } from '../../core/store';
+import { createPatchEntry, createStageModel, useConsoleStore } from '../../core/store';
 import type { FixtureMount, TrussProfile } from '../../core/types';
 
 const inputClass = 'w-full rounded border border-slate-700 bg-[#0B0D10] px-2 py-1 font-mono text-xs text-slate-200 outline-none focus:border-sky-500';
@@ -9,6 +9,12 @@ export function BuildPanel() {
   const show = useConsoleStore((s) => s.show);
   const selection = useConsoleStore((s) => s.selection);
   const setSelection = useConsoleStore((s) => s.setSelection);
+  const models = useConsoleStore((s) => s.show.models ?? []);
+  const modelSelection = useConsoleStore((s) => s.modelSelection);
+  const setModelSelection = useConsoleStore((s) => s.setModelSelection);
+  const addModel = useConsoleStore((s) => s.addModel);
+  const removeModel = useConsoleStore((s) => s.removeModel);
+  const updateModel = useConsoleStore((s) => s.updateModel);
   const addTruss = useConsoleStore((s) => s.addTruss);
   const removeTruss = useConsoleStore((s) => s.removeTruss);
   const addFixture = useConsoleStore((s) => s.addFixture);
@@ -28,6 +34,7 @@ export function BuildPanel() {
   const selectedEntry = selection.length === 1
     ? show.patch.find((entry) => entry.id === selection[0])
     : undefined;
+  const selectedModel = models.find((model) => model.id === modelSelection);
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3 text-xs">
@@ -191,6 +198,113 @@ export function BuildPanel() {
           </div>
         </section>
       )}
+
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400">
+            Intérpretes · {models.length}
+          </h2>
+          <button
+            onClick={() => addModel(createStageModel(models))}
+            className="rounded bg-sky-500/20 px-2 py-1.5 text-[10px] font-medium text-sky-300 ring-1 ring-sky-500/40 hover:bg-sky-500/30"
+          >
+            + Intérprete
+          </button>
+        </div>
+
+        <div className="flex max-h-32 flex-col gap-0.5 overflow-y-auto">
+          {models.map((model) => (
+            <div
+              key={model.id}
+              onClick={() => setModelSelection(modelSelection === model.id ? null : model.id)}
+              className={`flex cursor-pointer items-center justify-between rounded px-2 py-1 font-mono text-[11px] transition ${
+                modelSelection === model.id
+                  ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40'
+                  : 'text-slate-400 hover:bg-[#1A1E25]'
+              }`}
+            >
+              <span className="truncate">{model.name}</span>
+              <button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  removeModel(model.id);
+                }}
+                className="px-1 text-slate-500 hover:text-rose-300"
+                aria-label={`Eliminar ${model.name}`}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {selectedModel && (
+          <div className="mt-2 grid grid-cols-2 gap-1.5 rounded border border-slate-800 bg-[#14171D] p-2">
+            <label className={`${labelClass} col-span-2`}>Nombre
+              <input
+                type="text"
+                value={selectedModel.name}
+                onChange={(event) => updateModel(selectedModel.id, { name: event.target.value })}
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>Posición X (m)
+              <input
+                type="number"
+                step="0.25"
+                value={selectedModel.position[0]}
+                onChange={(event) => updateModel(selectedModel.id, {
+                  position: [
+                    Math.max(-show.stage.width / 2, Math.min(show.stage.width / 2, Number(event.target.value))),
+                    0,
+                    selectedModel.position[2],
+                  ],
+                })}
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>Posición Z (m)
+              <input
+                type="number"
+                step="0.25"
+                value={selectedModel.position[2]}
+                onChange={(event) => updateModel(selectedModel.id, {
+                  position: [
+                    selectedModel.position[0],
+                    0,
+                    Math.max(-show.stage.depth / 2, Math.min(show.stage.depth / 2, Number(event.target.value))),
+                  ],
+                })}
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>Altura (m)
+              <input
+                type="number"
+                min="0.5"
+                max="3"
+                step="0.05"
+                value={selectedModel.height}
+                onChange={(event) => updateModel(selectedModel.id, {
+                  height: Math.min(3, Math.max(0.5, Number(event.target.value))),
+                })}
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>Rotación Y (°)
+              <input
+                type="number"
+                step="15"
+                value={selectedModel.rotationY ?? 0}
+                onChange={(event) => updateModel(selectedModel.id, {
+                  rotationY: Number(event.target.value),
+                })}
+                className={inputClass}
+              />
+            </label>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

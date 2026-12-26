@@ -6,6 +6,7 @@ import {
   type FixtureState,
   type PatchEntry,
   type ShowFile,
+  type StageModel,
   type Truss,
   type Vec3,
 } from './types';
@@ -126,6 +127,23 @@ function parseCue(value: unknown, path: string): Cue {
   };
 }
 
+function parseModel(value: unknown, path: string): StageModel {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  const height = assertNumber(value.height, `${path}.height`);
+  if (height <= 0 || height > 3) {
+    throw new ShowFileError(`${path}.height debe estar en (0, 3] metros`);
+  }
+  return {
+    id: assertString(value.id, `${path}.id`),
+    name: assertString(value.name, `${path}.name`),
+    position: assertVec3(value.position, `${path}.position`),
+    height,
+    ...(value.rotationY !== undefined
+      ? { rotationY: assertNumber(value.rotationY, `${path}.rotationY`) }
+      : {}),
+  };
+}
+
 /** Valida y carga un archivo .json de show. */
 export function parseShowFile(json: string): ShowFile {
   let raw: unknown;
@@ -172,6 +190,12 @@ export function parseShowFile(json: string): ShowFile {
       }
     : undefined;
 
+  if (raw.models !== undefined && !Array.isArray(raw.models)) {
+    throw new ShowFileError('models debe ser un array');
+  }
+  const models = raw.models as unknown[] | undefined;
+  const parsedModels = models?.map((model, i) => parseModel(model, `models[${i}]`));
+
   return {
     version: assertString(raw.version, 'version'),
     stage: {
@@ -185,6 +209,7 @@ export function parseShowFile(json: string): ShowFile {
     cues,
     ...(Array.isArray(raw.fx) ? { fx: raw.fx as ShowFile['fx'] } : {}),
     ...(atmosphere ? { atmosphere } : {}),
+    ...(parsedModels ? { models: parsedModels } : {}),
   };
 }
 
@@ -360,6 +385,9 @@ export function createDefaultShow(): ShowFile {
       },
     ],
     atmosphere: { hazeDensity: 0.35, ambientIntensity: 0.22 },
+    models: [
+      { id: 'actor-01', name: 'Intérprete 1', position: [0, 0, 0], height: 1.75, rotationY: 0 },
+    ],
   };
 }
 

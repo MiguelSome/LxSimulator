@@ -7,10 +7,11 @@ interface Viewport3DProps {
   onViewportReady?: (viewport: LxViewport | null) => void;
   gizmoTarget?: Object3D | null;
   onGizmoMove?: (position: Vector3) => void;
+  onModelPick?: (id: string | null) => void;
 }
 
 /** Puente entre el estado objetivo (Zustand) y el bucle 3D imperativo. */
-export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove }: Viewport3DProps) {
+export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove, onModelPick }: Viewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<LxViewport | null>(null);
   const readyCallbackRef = useRef(onViewportReady);
@@ -52,6 +53,10 @@ export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove }:
   useEffect(() => {
     viewportRef.current?.setGizmoTarget(gizmoTarget, onGizmoMove);
   }, [gizmoTarget, onGizmoMove]);
+
+  useEffect(() => {
+    viewportRef.current?.setModelPickCallback(onModelPick);
+  }, [onModelPick]);
 
   return <div ref={containerRef} className="absolute inset-0" />;
 }

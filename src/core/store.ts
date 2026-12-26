@@ -10,6 +10,7 @@ import {
   type PatchEntry,
   type SelectionMode,
   type ShowFile,
+  type StageModel,
   type Truss,
 } from './types';
 
@@ -23,6 +24,7 @@ export interface ConsoleState {
   history: ShowHistory;
   mode: ConsoleMode;
   selection: string[];
+  modelSelection: string | null;
   /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
   programmer: FixtureStatePatch;
   activeCueId: string | null;
@@ -45,6 +47,10 @@ export interface ConsoleState {
   addFixture: (entry: PatchEntry) => void;
   removeFixture: (id: string) => void;
   updatePatchEntry: (id: string, patch: Partial<PatchEntry>) => void;
+  setModelSelection: (id: string | null) => void;
+  addModel: (model: StageModel) => void;
+  removeModel: (id: string) => void;
+  updateModel: (id: string, patch: Partial<StageModel>) => void;
 
   addCue: (cue: Cue) => void;
   deleteCue: (id: string) => void;
@@ -86,6 +92,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   history: { past: [], future: [] },
   mode: 'build',
   selection: ['fix-01'],
+  modelSelection: null,
   programmer: {},
   activeCueId: 'cue-1',
   cameraPreset: 'foh',
@@ -99,13 +106,20 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
 
   setSelection: (ids) => {
     const valid = new Set(get().show.patch.map((f) => f.id));
-    set({ selection: ids.filter((id) => valid.has(id)), programmer: {} });
+    set({ selection: ids.filter((id) => valid.has(id)), modelSelection: null, programmer: {} });
   },
+
+  setModelSelection: (id) =>
+    set((state) => ({
+      modelSelection: id && state.show.models?.some((m) => m.id === id) ? id : null,
+      selection: [],
+      programmer: {},
+    })),
 
   selectByMode: (mode) => {
     const ids = get().show.patch.map((f) => f.id);
     if (mode === 'all') {
-      set({ selection: ids });
+      set({ selection: ids, modelSelection: null });
       return;
     }
     const middle = Math.floor(ids.length / 2);
@@ -121,7 +135,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
           return false;
       }
     });
-    set({ selection });
+    set({ selection, modelSelection: null });
   },
 
   setProgrammer: (patch) =>
@@ -181,6 +195,29 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set((state) => commitShow(state, {
       ...state.show,
       patch: state.show.patch.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)),
+    })),
+
+  addModel: (model) =>
+    set((state) => ({
+      ...commitShow(state, { ...state.show, models: [...(state.show.models ?? []), model] }),
+      modelSelection: model.id,
+      selection: [],
+      programmer: {},
+    })),
+
+  removeModel: (id) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        models: (state.show.models ?? []).filter((model) => model.id !== id),
+      }),
+      modelSelection: state.modelSelection === id ? null : state.modelSelection,
+    })),
+
+  updateModel: (id, patch) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      models: (state.show.models ?? []).map((model) => (model.id === id ? { ...model, ...patch } : model)),
     })),
 
   addCue: (cue) =>
@@ -254,6 +291,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       show,
       history: { past: [], future: [] },
       selection: [],
+      modelSelection: null,
       activeCueId: null,
       programmer: {},
     });
@@ -264,6 +302,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       show: cloneShow(createDefaultShow()),
       history: { past: [], future: [] },
       selection: ['fix-01'],
+      modelSelection: null,
       activeCueId: 'cue-1',
       programmer: {},
       cameraPreset: 'foh',
@@ -290,5 +329,19 @@ export function createPatchEntry(options: {
     dmxAddress: nextDmxAddress(existing),
     mount,
     label: definitionId.toUpperCase(),
+  };
+}
+
+/** Factoría para colocar un maniquí de intérprete en el escenario. */
+export function createStageModel(existing: StageModel[]): StageModel {
+  let n = 1;
+  while (existing.some((model) => model.id === `actor-${String(n).padStart(2, '0')}`)) n += 1;
+  const slot = (existing.length % 5) - 2; // reparte a lo ancho del centro
+  return {
+    id: `actor-${String(n).padStart(2, '0')}`,
+    name: `Intérprete ${n}`,
+    position: [slot * 1.5, 0, 0],
+    height: 1.75,
+    rotationY: 0,
   };
 }

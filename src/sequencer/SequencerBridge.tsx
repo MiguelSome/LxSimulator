@@ -3,6 +3,7 @@ import type { Object3D } from 'three';
 import { useConsoleStore, type ConsoleState } from '../core/store';
 import { DEFAULT_FIXTURE_STATE, type FixtureState } from '../core/types';
 import type { LxViewport } from '../engine3d/LxViewport';
+import { ModelManager } from '../engine3d/ModelManager';
 import { FixtureManager } from '../fixtures/FixtureManager';
 import { CueSequencer } from './sequencer';
 
@@ -15,6 +16,7 @@ export interface ConsoleController {
   locate: () => void;
   getSnapshot: () => Record<string, FixtureState>;
   getFixtureRoot: (id: string) => Object3D | null;
+  getModelRoot: (id: string) => Object3D | null;
 }
 
 const ControllerContext = createContext<ConsoleController | null>(null);
@@ -35,6 +37,7 @@ export function SequencerBridge({
 }) {
   const sequencerRef = useRef<CueSequencer | null>(null);
   const managerRef = useRef<FixtureManager | null>(null);
+  const modelManagerRef = useRef<ModelManager | null>(null);
   const controllerRef = useRef<ConsoleController | null>(null);
 
   // El controlador existe desde el primer render: los paneles no dependen de que el viewport monte.
@@ -96,19 +99,23 @@ export function SequencerBridge({
       },
       getSnapshot: () => sequencerRef.current?.getSnapshot() ?? {},
       getFixtureRoot: (id) => managerRef.current?.getFixtureRoot(id) ?? null,
+      getModelRoot: (id) => modelManagerRef.current?.getModelRoot(id) ?? null,
     };
   }
 
   useEffect(() => {
     if (!viewport) return;
     const manager = new FixtureManager(viewport);
+    const modelManager = new ModelManager(viewport.scene);
     const sequencer = new CueSequencer(useConsoleStore.getState().show);
     managerRef.current = manager;
+    modelManagerRef.current = modelManager;
     sequencerRef.current = sequencer;
 
     const syncFromStore = (state: ConsoleState) => {
       sequencer.sync(state.show, state.selection, state.programmer, state.activeCueId);
       manager.sync(state.show, state.selection, state.showSelectionRings);
+      modelManager.sync(state.show.models ?? [], state.modelSelection, state.showSelectionRings);
     };
     syncFromStore(useConsoleStore.getState());
     const unsubscribe = useConsoleStore.subscribe(syncFromStore);
@@ -123,7 +130,9 @@ export function SequencerBridge({
       unsubscribe();
       removeFrame();
       manager.dispose();
+      modelManager.dispose();
       managerRef.current = null;
+      modelManagerRef.current = null;
       sequencerRef.current = null;
     };
   }, [viewport]);

@@ -38,4 +38,30 @@ describe('serialización ShowFile', () => {
     show.stage.width = 0;
     expect(() => parseShowFile(serializeShowFile(show))).toThrow(ShowFileError);
   });
+
+  it('conserva la posición, altura y rotación de los intérpretes', () => {
+    const show = createDefaultShow();
+    show.models = [{
+      id: 'actor-02',
+      name: 'Intérprete lateral',
+      position: [-2.5, 0, 1.25],
+      height: 1.82,
+      rotationY: 135,
+    }];
+
+    const restored = parseShowFile(serializeShowFile(show));
+    expect(restored.models).toEqual(show.models);
+  });
+
+  it('rechaza una altura de intérprete fuera del rango válido', () => {
+    const show = createDefaultShow();
+    show.models = [{
+      id: 'actor-invalid',
+      name: 'Intérprete inválido',
+      position: [0, 0, 0],
+      height: 4,
+    }];
+
+    expect(() => parseShowFile(serializeShowFile(show))).toThrow(ShowFileError);
+  });
 });

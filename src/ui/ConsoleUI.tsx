@@ -42,6 +42,7 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
   const toggleViewportOption = useConsoleStore((s) => s.toggleViewportOption);
   const activeCueId = useConsoleStore((s) => s.activeCueId);
   const selection = useConsoleStore((s) => s.selection);
+  const modelSelection = useConsoleStore((s) => s.modelSelection);
   const controller = useConsoleController();
 
   useEffect(() => {
@@ -63,14 +64,35 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
   useKeyboardShortcuts(exportShow);
 
   const selectedId = mode === 'build' && selection.length === 1 ? selection[0] : undefined;
-  const gizmoTarget = selectedId ? controller.getFixtureRoot(selectedId) : null;
+  const gizmoTarget = mode === 'build'
+    ? (modelSelection ? controller.getModelRoot(modelSelection) : selectedId ? controller.getFixtureRoot(selectedId) : null)
+    : null;
   const onGizmoMove = useCallback((position: Vector3) => {
-    const id = useConsoleStore.getState().selection[0];
     const state = useConsoleStore.getState();
+    if (state.modelSelection) {
+      const model = state.show.models?.find((item) => item.id === state.modelSelection);
+      if (!model) return;
+      const halfWidth = state.show.stage.width / 2;
+      const halfDepth = state.show.stage.depth / 2;
+      state.updateModel(model.id, {
+        position: [
+          Math.max(-halfWidth, Math.min(halfWidth, position.x)),
+          0,
+          Math.max(-halfDepth, Math.min(halfDepth, position.z)),
+        ],
+      });
+      return;
+    }
+    const id = state.selection[0];
     const entry = state.show.patch.find((item) => item.id === id);
     if (!entry) return;
     const offsets = worldToPatchOffsets(position, entry, state.show.stage.trusses);
     state.updatePatchEntry(entry.id, offsets);
+  }, []);
+
+  const onModelPick = useCallback((id: string | null) => {
+    if (useConsoleStore.getState().mode !== 'build') return;
+    if (id) useConsoleStore.getState().setModelSelection(id);
   }, []);
 
   const activeCue = show.cues.find((cue) => cue.id === activeCueId);
@@ -169,7 +191,12 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
       )}
 
       <div className="relative min-h-0 flex-1">
-        <Viewport3D onViewportReady={onViewportReady} gizmoTarget={gizmoTarget} onGizmoMove={onGizmoMove} />
+        <Viewport3D
+          onViewportReady={onViewportReady}
+          gizmoTarget={gizmoTarget}
+          onGizmoMove={onGizmoMove}
+          onModelPick={onModelPick}
+        />
 
         {leftOpen && (
           <aside className="absolute bottom-0 left-0 top-0 z-10 w-64 border-r border-slate-800 bg-[#14171D]/95 backdrop-blur">
@@ -185,7 +212,7 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded border border-slate-800 bg-[#0B0D10]/80 px-3 py-1 font-mono text-[10px] text-slate-400 backdrop-blur">
           Cue activo: <span className="text-amber-300">{activeCue ? `${activeCue.number} · ${activeCue.name}` : '—'}</span>
           <span className="mx-2 text-slate-700">|</span>
-          {show.patch.length} focos · {show.stage.trusses.length} trusses
+          {show.patch.length} focos · {show.stage.trusses.length} trusses · {(show.models ?? []).length} intérpretes
           <span className="mx-2 text-slate-700">|</span>
           G/espacio Go · L Locate · C Clear · R Record · 1-4 Vistas
         </div>
