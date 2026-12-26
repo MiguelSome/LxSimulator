@@ -1,0 +1,369 @@
+import {
+  DEFAULT_FIXTURE_STATE,
+  SHOW_FILE_VERSION,
+  type Cue,
+  type FixtureDefinition,
+  type FixtureState,
+  type PatchEntry,
+  type ShowFile,
+  type Truss,
+  type Vec3,
+} from './types';
+
+export class ShowFileError extends Error {
+  constructor(message: string) {
+    super(`ShowFile inválido: ${message}`);
+    this.name = 'ShowFileError';
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assertNumber(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ShowFileError(`${path} debe ser un número finito`);
+  }
+  return value;
+}
+
+function assertVec3(value: unknown, path: string): Vec3 {
+  if (!Array.isArray(value) || value.length !== 3) {
+    throw new ShowFileError(`${path} debe ser una tupla de 3 números`);
+  }
+  return [
+    assertNumber(value[0], `${path}[0]`),
+    assertNumber(value[1], `${path}[1]`),
+    assertNumber(value[2], `${path}[2]`),
+  ];
+}
+
+function assertString(value: unknown, path: string): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new ShowFileError(`${path} debe ser una cadena no vacía`);
+  }
+  return value;
+}
+
+function parseTruss(value: unknown, path: string): Truss {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  const length = assertNumber(value.length, `${path}.length`);
+  if (length <= 0) throw new ShowFileError(`${path}.length debe ser > 0`);
+  const profile = value.profile === 'square' ? 'square' : 'triangle';
+  return {
+    id: assertString(value.id, `${path}.id`),
+    position: assertVec3(value.position, `${path}.position`),
+    length,
+    rotation: assertVec3(value.rotation, `${path}.rotation`),
+    profile,
+  };
+}
+
+function parseDefinition(value: unknown, path: string): FixtureDefinition {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  const type = assertString(value.type, `${path}.type`);
+  if (
+    type !== 'moving-head-beam' &&
+    type !== 'moving-head-spot' &&
+    type !== 'moving-head-wash' &&
+    type !== 'led-bar-blinder'
+  ) {
+    throw new ShowFileError(`${path}.type desconocido: ${type}`);
+  }
+  return {
+    type,
+    minBeamAngle: assertNumber(value.minBeamAngle, `${path}.minBeamAngle`),
+    maxBeamAngle: assertNumber(value.maxBeamAngle, `${path}.maxBeamAngle`),
+    panRange: assertNumber(value.panRange, `${path}.panRange`),
+    tiltRange: assertNumber(value.tiltRange, `${path}.tiltRange`),
+    hasColorWheel: Boolean(value.hasColorWheel),
+    hasDimmer: Boolean(value.hasDimmer),
+    ...(value.hasZoom !== undefined ? { hasZoom: Boolean(value.hasZoom) } : {}),
+    ...(value.hasStrobe !== undefined ? { hasStrobe: Boolean(value.hasStrobe) } : {}),
+    ...(value.pixelCount !== undefined
+      ? { pixelCount: assertNumber(value.pixelCount, `${path}.pixelCount`) }
+      : {}),
+  };
+}
+
+function parsePatchEntry(value: unknown, path: string): PatchEntry {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  return {
+    id: assertString(value.id, `${path}.id`),
+    definitionId: assertString(value.definitionId, `${path}.definitionId`),
+    trussId: value.trussId === null ? null : assertString(value.trussId, `${path}.trussId`),
+    offsetX: assertNumber(value.offsetX, `${path}.offsetX`),
+    ...(value.offsetY !== undefined
+      ? { offsetY: assertNumber(value.offsetY, `${path}.offsetY`) }
+      : {}),
+    ...(value.offsetZ !== undefined
+      ? { offsetZ: assertNumber(value.offsetZ, `${path}.offsetZ`) }
+      : {}),
+    universe: assertNumber(value.universe, `${path}.universe`),
+    dmxAddress: assertNumber(value.dmxAddress, `${path}.dmxAddress`),
+    ...(value.mount === 'up' || value.mount === 'down' ? { mount: value.mount } : {}),
+    ...(value.label !== undefined ? { label: String(value.label) } : {}),
+  };
+}
+
+function parseCue(value: unknown, path: string): Cue {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  if (!isRecord(value.states)) throw new ShowFileError(`${path}.states debe ser un objeto`);
+  const states: Cue['states'] = {};
+  for (const [fixtureId, rawState] of Object.entries(value.states)) {
+    if (!isRecord(rawState)) throw new ShowFileError(`${path}.states.${fixtureId} debe ser un objeto`);
+    states[fixtureId] = rawState as Cue['states'][string];
+  }
+  return {
+    id: assertString(value.id, `${path}.id`),
+    name: assertString(value.name, `${path}.name`),
+    number: assertNumber(value.number, `${path}.number`),
+    fadeTime: assertNumber(value.fadeTime, `${path}.fadeTime`),
+    delay: assertNumber(value.delay, `${path}.delay`),
+    curve: value.curve === 's-curve' ? 's-curve' : 'linear',
+    states,
+  };
+}
+
+/** Valida y carga un archivo .json de show. */
+export function parseShowFile(json: string): ShowFile {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json) as unknown;
+  } catch {
+    throw new ShowFileError('JSON mal formado');
+  }
+  if (!isRecord(raw)) throw new ShowFileError('la raíz debe ser un objeto');
+
+  const stage = raw.stage;
+  if (!isRecord(stage)) throw new ShowFileError('stage debe ser un objeto');
+  const width = assertNumber(stage.width, 'stage.width');
+  const depth = assertNumber(stage.depth, 'stage.depth');
+  const height = assertNumber(stage.height, 'stage.height');
+  if (width <= 0 || depth <= 0 || height <= 0) {
+    throw new ShowFileError('stage.width/depth/height deben ser > 0');
+  }
+  if (!Array.isArray(stage.trusses)) throw new ShowFileError('stage.trusses debe ser un array');
+
+  if (!isRecord(raw.fixtureDefinitions)) {
+    throw new ShowFileError('fixtureDefinitions debe ser un objeto');
+  }
+  const fixtureDefinitions: Record<string, FixtureDefinition> = {};
+  for (const [id, def] of Object.entries(raw.fixtureDefinitions)) {
+    fixtureDefinitions[id] = parseDefinition(def, `fixtureDefinitions.${id}`);
+  }
+
+  if (!Array.isArray(raw.patch)) throw new ShowFileError('patch debe ser un array');
+  const patch = raw.patch.map((entry, i) => parsePatchEntry(entry, `patch[${i}]`));
+  for (const entry of patch) {
+    if (!fixtureDefinitions[entry.definitionId]) {
+      throw new ShowFileError(`patch ${entry.id} referencia definitionId inexistente: ${entry.definitionId}`);
+    }
+  }
+
+  if (!Array.isArray(raw.cues)) throw new ShowFileError('cues debe ser un array');
+  const cues = raw.cues.map((cue, i) => parseCue(cue, `cues[${i}]`));
+
+  const atmosphere = isRecord(raw.atmosphere)
+    ? {
+        hazeDensity: assertNumber(raw.atmosphere.hazeDensity, 'atmosphere.hazeDensity'),
+        ambientIntensity: assertNumber(raw.atmosphere.ambientIntensity, 'atmosphere.ambientIntensity'),
+      }
+    : undefined;
+
+  return {
+    version: assertString(raw.version, 'version'),
+    stage: {
+      width,
+      depth,
+      height,
+      trusses: stage.trusses.map((truss, i) => parseTruss(truss, `stage.trusses[${i}]`)),
+    },
+    fixtureDefinitions,
+    patch,
+    cues,
+    ...(Array.isArray(raw.fx) ? { fx: raw.fx as ShowFile['fx'] } : {}),
+    ...(atmosphere ? { atmosphere } : {}),
+  };
+}
+
+/** Serializa el estado del show a JSON legible. */
+export function serializeShowFile(show: ShowFile): string {
+  return JSON.stringify(show, null, 2);
+}
+
+/** Clon profundo para historial Undo/Redo y cargas destructivas. */
+export function cloneShow(show: ShowFile): ShowFile {
+  return structuredClone(show);
+}
+
+/** Show de demostración alineado con el esquema base de AGENTS.md. */
+export function createDefaultShow(): ShowFile {
+  const beamColors = ['#00D5FF', '#FF2FD0', '#00D5FF', '#FF2FD0', '#FFC400', '#00D5FF'];
+  const beamOffsets = [-5, -3, -1, 1, 3, 5];
+  const beamIds = beamOffsets.map((_, i) => `fix-${String(i + 1).padStart(2, '0')}`);
+  const washIds = ['wash-01', 'wash-02'];
+
+  const openingStates: Cue['states'] = {};
+  const sweepStates: Cue['states'] = {};
+  const blackoutStates: Cue['states'] = {};
+
+  beamIds.forEach((id, i) => {
+    openingStates[id] = {
+      dimmer: 0.9,
+      color: beamColors[i],
+      pan: -18 + i * 7,
+      tilt: -28,
+      zoom: 4,
+      strobe: 0,
+    };
+    sweepStates[id] = {
+      dimmer: 1,
+      color: i % 2 === 0 ? '#FFB300' : '#FF3B6B',
+      pan: 20 - i * 8,
+      tilt: -12,
+      zoom: 6,
+      strobe: i === 2 || i === 3 ? 8 : 0,
+    };
+    blackoutStates[id] = { dimmer: 0, strobe: 0 };
+  });
+  washIds.forEach((id, i) => {
+    openingStates[id] = { dimmer: 0.25, color: '#1E50FF', pan: i === 0 ? -25 : 25, tilt: -45, zoom: 42 };
+    sweepStates[id] = { dimmer: 0.45, color: '#FF7A18', pan: i === 0 ? 30 : -30, tilt: -35, zoom: 50 };
+    blackoutStates[id] = { dimmer: 0 };
+  });
+
+  return {
+    version: SHOW_FILE_VERSION,
+    stage: {
+      width: 14,
+      depth: 10,
+      height: 8,
+      trusses: [
+        {
+          id: 'truss-front',
+          position: [0, 6.5, 4],
+          length: 12,
+          rotation: [0, 0, 0],
+          profile: 'triangle',
+        },
+      ],
+    },
+    fixtureDefinitions: {
+      'beam-230': {
+        type: 'moving-head-beam',
+        minBeamAngle: 2,
+        maxBeamAngle: 8,
+        panRange: 540,
+        tiltRange: 270,
+        hasColorWheel: true,
+        hasDimmer: true,
+        hasZoom: true,
+        hasStrobe: true,
+      },
+      'wash-led': {
+        type: 'moving-head-wash',
+        minBeamAngle: 15,
+        maxBeamAngle: 60,
+        panRange: 540,
+        tiltRange: 270,
+        hasColorWheel: true,
+        hasDimmer: true,
+        hasZoom: true,
+        hasStrobe: true,
+      },
+      'spot-575': {
+        type: 'moving-head-spot',
+        minBeamAngle: 8,
+        maxBeamAngle: 30,
+        panRange: 540,
+        tiltRange: 270,
+        hasColorWheel: true,
+        hasDimmer: true,
+        hasZoom: true,
+        hasStrobe: true,
+      },
+      'led-bar-8': {
+        type: 'led-bar-blinder',
+        minBeamAngle: 30,
+        maxBeamAngle: 90,
+        panRange: 0,
+        tiltRange: 180,
+        hasColorWheel: true,
+        hasDimmer: true,
+        hasStrobe: true,
+        pixelCount: 8,
+      },
+    },
+    patch: [
+      ...beamIds.map((id, i) => ({
+        id,
+        definitionId: 'beam-230',
+        trussId: 'truss-front',
+        offsetX: beamOffsets[i] ?? 0,
+        universe: 1,
+        dmxAddress: 1 + i * 10,
+        mount: 'down' as const,
+        label: `Beam ${String(i + 1).padStart(2, '0')}`,
+      })),
+      {
+        id: 'wash-01',
+        definitionId: 'wash-led',
+        trussId: 'truss-front',
+        offsetX: -4,
+        offsetZ: -0.8,
+        universe: 1,
+        dmxAddress: 61,
+        mount: 'down',
+        label: 'Wash L',
+      },
+      {
+        id: 'wash-02',
+        definitionId: 'wash-led',
+        trussId: 'truss-front',
+        offsetX: 4,
+        offsetZ: -0.8,
+        universe: 1,
+        dmxAddress: 71,
+        mount: 'down',
+        label: 'Wash R',
+      },
+    ],
+    cues: [
+      {
+        id: 'cue-1',
+        name: 'Apertura',
+        number: 1,
+        fadeTime: 2,
+        delay: 0,
+        curve: 's-curve',
+        states: openingStates,
+      },
+      {
+        id: 'cue-2',
+        name: 'Barrido',
+        number: 2,
+        fadeTime: 1.5,
+        delay: 0,
+        curve: 'linear',
+        states: sweepStates,
+      },
+      {
+        id: 'cue-3',
+        name: 'Blackout',
+        number: 3,
+        fadeTime: 0.8,
+        delay: 0,
+        curve: 'linear',
+        states: blackoutStates,
+      },
+    ],
+    atmosphere: { hazeDensity: 0.35, ambientIntensity: 0.22 },
+  };
+}
+
+/** Estado inicial de un aparato, combinando valores por defecto y ones del cue. */
+export function resolveFixtureState(patch: Partial<FixtureState>): FixtureState {
+  return { ...DEFAULT_FIXTURE_STATE, ...patch };
+}

@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import type { ShowFile, Truss } from '../core/types';
+import { degToRad, TRUSS_RADIUS, trussSnapPoints } from './coordinates';
+
+export interface StageAssembly {
+  group: THREE.Group;
+  setHelpersVisible: (grid: boolean, axes: boolean, snapPoints: boolean) => void;
+  dispose: () => void;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const CHORD_RADIUS = 0.032;
+const BRACE_RADIUS = 0.017;
+const BAY_LENGTH = 0.5;
+
+function chordRing(profile: Truss['profile']): THREE.Vector3[] {
+  const r = TRUSS_RADIUS;
+  if (profile === 'square') {
+    return [
+      new THREE.Vector3(0, r, -r),
+      new THREE.Vector3(0, r, r),
+      new THREE.Vector3(0, -r, r),
+      new THREE.Vector3(0, -r, -r),
+    ];
+  }
+  return [
+    new THREE.Vector3(0, r, 0),
+    new THREE.Vector3(0, -r * 0.5, -r * 0.866),
+    new THREE.Vector3(0, -r * 0.5, r * 0.866),
+  ];
+}
+
+function buildTruss(truss: Truss): { group: THREE.Group; snapMesh: THREE.InstancedMesh } {
+  const group = new THREE.Group();
+  group.name = truss.id;
+  group.position.set(...truss.position);
+  group.rotation.set(degToRad(truss.rotation[0]), degToRad(truss.rotation[1]), degToRad(truss.rotation[2]));
+
+  const ring = chordRing(truss.profile);
+  const half = truss.length / 2;
+  const bays = Math.max(1, Math.round(truss.length / BAY_LENGTH));
+  const baySize = truss.length / bays;
+
+  const segments: Array<{ a: THREE.Vector3; b: THREE.Vector3; radius: number }> = [];
+  // Largueros longitudinales
+  for (const corner of ring) {
+    segments.push({
+      a: new THREE.Vector3(-half, corner.y, corner.z),
+      b: new THREE.Vector3(half, corner.y, corner.z),
+      radius: CHORD_RADIUS,
+    });
+  }
+  // Diagonales y montantes por bahía
+  for (let bay = 0; bay < bays; bay += 1) {
+    const x0 = -half + bay * baySize;
+    const x1 = x0 + baySize;
+    for (let k = 0; k < ring.length; k += 1) {
+      const c0 = ring[k]!;
+      const c1 = ring[(k + 1) % ring.length]!;
+      const flip = (bay + k) % 2 === 0;
+      segments.push({
+        a: new THREE.Vector3(flip ? x0 : x1, c0.y, c0.z),
+        b: new THREE.Vector3(flip ? x1 : x0, c1.y, c1.z),
+        radius: BRACE_RADIUS,
+      });
+      if (bay === 0 || bay === bays - 1) {
+        segments.push({
+          a: new THREE.Vector3(x0, c0.y, c0.z),
+          b: new THREE.Vector3(x0, c1.y, c1.z),
+          radius: BRACE_RADIUS,
+        });
+      }
+    }
+  }
+
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 6);
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x939ba6,
+    metalness: 0.82,
+    roughness: 0.36,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, segments.length);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+
+  const dir = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+
+  segments.forEach((segment, index) => {
+    dir.subVectors(segment.b, segment.a);
+    const length = dir.length();
+    mid.addVectors(segment.a, segment.b).multiplyScalar(0.5);
+    quat.setFromUnitVectors(UP, dir.normalize());
+    scale.set(segment.radius, length, segment.radius);
+    matrix.compose(mid, quat, scale);
+    mesh.setMatrixAt(index, matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  group.add(mesh);
+
+  // Snap points discretos (modo Construcción)
+  const snapPoints = trussSnapPoints(truss.length);
+  const snapGeometry = new THREE.SphereGeometry(0.045, 8, 6);
+  const snapMaterial = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const snapMesh = new THREE.InstancedMesh(snapGeometry, snapMaterial, snapPoints.length);
+  snapPoints.forEach((point, index) => {
+    matrix.makeTranslation(point[0], point[1], point[2]);
+    snapMesh.setMatrixAt(index, matrix);
+  });
+  snapMesh.instanceMatrix.needsUpdate = true;
+  snapMesh.visible = false;
+  group.add(snapMesh);
+
+  return { group, snapMesh };
+}
+
+function disposeObject(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+      geometries.add(obj.geometry);
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) materials.add(mat);
+    }
+  });
+  geometries.forEach((g) => g.dispose());
+  materials.forEach((m) => m.dispose());
+}
+
+/** Construye la caja escénica, bambalinas, tarimas, rejilla y todos los trusses. */
+export function buildStage(show: ShowFile): StageAssembly {
+  const { width, depth, height } = show.stage;
+  const group = new THREE.Group();
+  group.name = 'stage';
+
+  const floorMaterial = new THREE.MeshStandardMaterial({
+    color: 0x16181c,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMaterial);
+  deck.rotation.x = -Math.PI / 2;
+  deck.position.y = 0;
+  deck.receiveShadow = true;
+  group.add(deck);
+
+  // Base del tablado para dar volumen al borde de proscenio
+  const plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(width, 0.55, depth),
+    new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.95 }),
+  );
+  plinth.position.y = -0.28;
+  group.add(plinth);
+
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.08, 0.1, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6, metalness: 0.3 }),
+  );
+  trim.position.set(0, -0.02, depth / 2 + 0.04);
+  group.add(trim);
+
+  // Bambalinas laterales y telón de fondo
+  const drapeMaterial = new THREE.MeshStandardMaterial({
+    color: 0x0d0f14,
+    roughness: 1,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(width, height), drapeMaterial);
+  back.position.set(0, height / 2, -depth / 2);
+  group.add(back);
+
+  for (const side of [-1, 1] as const) {
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(depth, height), drapeMaterial);
+    wing.rotation.y = side * (Math.PI / 2);
+    wing.position.set(side * (width / 2), height / 2, 0);
+    group.add(wing);
+  }
+
+  // Pliegues del telón de fondo (una sola llamada InstancedMesh)
+  const pleatCount = Math.max(8, Math.round(width * 2));
+  const pleatGeometry = new THREE.BoxGeometry(width / pleatCount * 0.35, height, 0.06);
+  const pleatMaterial = new THREE.MeshStandardMaterial({ color: 0x13161d, roughness: 1 });
+  const pleats = new THREE.InstancedMesh(pleatGeometry, pleatMaterial, pleatCount);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < pleatCount; i += 1) {
+    const x = -width / 2 + (i + 0.5) * (width / pleatCount);
+    matrix.makeTranslation(x, height / 2, -depth / 2 + 0.05);
+    pleats.setMatrixAt(i, matrix);
+  }
+  pleats.instanceMatrix.needsUpdate = true;
+  group.add(pleats);
+
+  // Tarimas modulares en el fondo del escenario
+  const riserMaterial = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.9 });
+  const riser1 = new THREE.Mesh(new THREE.BoxGeometry(width * 0.62, 0.28, 2.2), riserMaterial);
+  riser1.position.set(0, 0.14, -depth / 2 + 1.3);
+  group.add(riser1);
+  const riser2 = new THREE.Mesh(new THREE.BoxGeometry(width * 0.42, 0.56, 1.3), riserMaterial);
+  riser2.position.set(0, 0.28, -depth / 2 + 0.7);
+  group.add(riser2);
+
+  // Rejilla métrica y ejes de referencia
+  const grid = new THREE.GridHelper(
+    Math.max(width, depth),
+    Math.max(width, depth),
+    0x334155,
+    0x1e2530,
+  );
+  grid.position.y = 0.008;
+  group.add(grid);
+
+  const axes = new THREE.AxesHelper(2);
+  axes.position.y = 0.015;
+  group.add(axes);
+
+  const snapMeshes: THREE.InstancedMesh[] = [];
+  for (const truss of show.stage.trusses) {
+    const built = buildTruss(truss);
+    group.add(built.group);
+    snapMeshes.push(built.snapMesh);
+  }
+
+  return {
+    group,
+    setHelpersVisible: (showGrid, showAxes, snapPoints) => {
+      grid.visible = showGrid;
+      axes.visible = showAxes;
+      for (const mesh of snapMeshes) mesh.visible = snapPoints;
+    },
+    dispose: () => disposeObject(group),
+  };
+}
