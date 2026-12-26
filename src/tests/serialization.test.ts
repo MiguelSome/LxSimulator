@@ -8,6 +8,25 @@ describe('serialización ShowFile', () => {
     expect(restored).toEqual(show);
   });
 
+  it('restaura posiciones de trusses, offsets de patch, cues y atmósfera tras guardar/cargar', () => {
+    const show = createDefaultShow();
+    show.stage.trusses[0]!.position = [1.5, 7.25, 3.5];
+    show.patch[0]!.offsetX = -3.75;
+    show.patch[0]!.offsetY = -0.25;
+    show.patch[0]!.offsetZ = 0.5;
+    show.cues[0]!.states['fix-01'] = { dimmer: 0.7, pan: 42, tilt: 18, color: '#00FF88' };
+    show.fx = [{
+      id: 'fx-1', name: 'Ola', waveform: 'sine', channel: 'pan',
+      size: 30, speed: 0.5, speedUnit: 'hz', phase: 20, fixtureIds: [], enabled: true,
+    }];
+
+    const restored = parseShowFile(serializeShowFile(show));
+    expect(restored).toEqual(show);
+    expect(restored.stage.trusses[0]!.position).toEqual([1.5, 7.25, 3.5]);
+    expect(restored.patch[0]!.offsetX).toBe(-3.75);
+    expect(restored.cues[0]!.states['fix-01']).toEqual({ dimmer: 0.7, pan: 42, tilt: 18, color: '#00FF88' });
+  });
+
   it('rechaza un definitionId inexistente en el patch', () => {
     const show = createDefaultShow();
     show.patch[0]!.definitionId = 'inexistente';

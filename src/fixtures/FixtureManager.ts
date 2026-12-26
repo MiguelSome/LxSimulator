@@ -92,8 +92,7 @@ export class FixtureManager {
 
     for (const [id, runtime] of this.runtimes) {
       if (!activeIds.has(id)) {
-        this.viewport.fixtureRoot.remove(runtime.root);
-        disposeObject(runtime.root);
+        this.removeRuntime(runtime);
         this.runtimes.delete(id);
       }
     }
@@ -104,8 +103,7 @@ export class FixtureManager {
       if (!definition) continue;
       let runtime = this.runtimes.get(entry.id);
       if (runtime && runtime.definition !== definition) {
-        this.viewport.fixtureRoot.remove(runtime.root);
-        disposeObject(runtime.root);
+        this.removeRuntime(runtime);
         this.runtimes.delete(entry.id);
         runtime = undefined;
       }
@@ -131,6 +129,13 @@ export class FixtureManager {
       runtime.targetColorHex = runtime.target.color.toUpperCase();
       runtime.selectionRing.visible = ringsVisible && selected.has(id);
     }
+  }
+
+  private removeRuntime(runtime: FixtureRuntime): void {
+    this.viewport.fixtureRoot.remove(runtime.root);
+    this.viewport.scene.remove(runtime.poolMesh);
+    disposeObject(runtime.root);
+    disposeObject(runtime.poolMesh);
   }
 
   private createRuntime(entry: PatchEntry, definition: FixtureDefinition): FixtureRuntime {
@@ -226,9 +231,11 @@ export class FixtureManager {
       _direction.copy(_down).applyQuaternion(_quaternion);
       const hitsFloor = _direction.y < -0.03 && _origin.y > 0.05;
       const distance = hitsFloor
-        ? clamp(-_origin.y / _direction.y, 1, 18)
+        ? clamp(-_origin.y / _direction.y, 0.2, 18)
         : 14;
-      runtime.beamLength += (distance - runtime.beamLength) * smoothFactor(deltaTime, 22);
+      const nextLength = runtime.beamLength + (distance - runtime.beamLength) * smoothFactor(deltaTime, 22);
+      // Si el haz se acerca al suelo se recorta de inmediato para no atravesarlo
+      runtime.beamLength = hitsFloor ? Math.min(nextLength, distance) : nextLength;
 
       const spread = clamp(
         Math.tan(THREE.MathUtils.degToRad(clamp(current.zoom, 1, 120)) / 2) * runtime.beamLength,
@@ -269,12 +276,7 @@ export class FixtureManager {
 
   dispose(): void {
     this.removeFrameCallback();
-    for (const runtime of this.runtimes.values()) {
-      this.viewport.fixtureRoot.remove(runtime.root);
-      this.viewport.scene.remove(runtime.poolMesh);
-      disposeObject(runtime.root);
-      disposeObject(runtime.poolMesh);
-    }
+    for (const runtime of this.runtimes.values()) this.removeRuntime(runtime);
     this.runtimes.clear();
     this.sharedBeamGeometry.dispose();
     this.sharedPoolGeometry.dispose();

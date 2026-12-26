@@ -75,7 +75,7 @@ export function createFixtureHierarchy(definition: FixtureDefinition): FixtureBo
     lensGeometry(definition.type === 'led-bar-blinder' ? 0.075 : lensRadius),
     new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
   );
-  lensMesh.name = 'emitter';
+  lensMesh.name = 'lens';
   lensMesh.position.y = -lensOffsetY - 0.004;
 
   const selectionRing = new THREE.Mesh(
