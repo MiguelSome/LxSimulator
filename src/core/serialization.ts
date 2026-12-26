@@ -214,7 +214,7 @@ export function createDefaultShow(): ShowFile {
       dimmer: 0.9,
       color: beamColors[i],
       pan: -18 + i * 7,
-      tilt: -28,
+      tilt: 28,
       zoom: 4,
       strobe: 0,
     };
@@ -222,15 +222,15 @@ export function createDefaultShow(): ShowFile {
       dimmer: 1,
       color: i % 2 === 0 ? '#FFB300' : '#FF3B6B',
       pan: 20 - i * 8,
-      tilt: -12,
+      tilt: 12,
       zoom: 6,
       strobe: i === 2 || i === 3 ? 8 : 0,
     };
     blackoutStates[id] = { dimmer: 0, strobe: 0 };
   });
   washIds.forEach((id, i) => {
-    openingStates[id] = { dimmer: 0.25, color: '#1E50FF', pan: i === 0 ? -25 : 25, tilt: -45, zoom: 42 };
-    sweepStates[id] = { dimmer: 0.45, color: '#FF7A18', pan: i === 0 ? 30 : -30, tilt: -35, zoom: 50 };
+    openingStates[id] = { dimmer: 0.25, color: '#1E50FF', pan: i === 0 ? -25 : 25, tilt: 45, zoom: 42 };
+    sweepStates[id] = { dimmer: 0.45, color: '#FF7A18', pan: i === 0 ? 30 : -30, tilt: 35, zoom: 50 };
     blackoutStates[id] = { dimmer: 0 };
   });
 

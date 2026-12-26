@@ -1,8 +1,10 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useConsoleStore } from './core/store';
 import type { CameraPreset } from './core/types';
 import { Viewport3D } from './engine3d/Viewport3D';
+import type { LxViewport } from './engine3d/LxViewport';
+import { FixtureBridge } from './fixtures/FixtureBridge';
 import './index.css';
 
 const CAMERA_BUTTONS: Array<{ preset: CameraPreset; key: string; label: string }> = [
@@ -13,6 +15,7 @@ const CAMERA_BUTTONS: Array<{ preset: CameraPreset; key: string; label: string }
 ];
 
 function PhaseOneShell() {
+  const [viewport, setViewport] = useState<LxViewport | null>(null);
   const mode = useConsoleStore((s) => s.mode);
   const cameraPreset = useConsoleStore((s) => s.cameraPreset);
   const setCameraPreset = useConsoleStore((s) => s.setCameraPreset);
@@ -24,13 +27,14 @@ function PhaseOneShell() {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#0B0D10]">
-      <Viewport3D />
+      <Viewport3D onViewportReady={setViewport} />
+      <FixtureBridge viewport={viewport} />
 
       <header className="pointer-events-none absolute left-4 top-4 flex items-center gap-3">
         <div className="pointer-events-auto rounded border border-slate-800 bg-[#14171D]/90 px-3 py-2 backdrop-blur">
           <div className="text-xs font-semibold tracking-[0.2em] text-sky-400">LX SIMULATOR</div>
           <div className="mt-0.5 text-[11px] text-slate-400">
-            Fase 1 · Esqueleto · {trusses} truss · {fixtures} focos · Modo {mode}
+            Fase 2 · Óptica · {trusses} truss · {fixtures} focos · Modo {mode}
           </div>
         </div>
       </header>

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ShowFile, Truss } from '../core/types';
 import { degToRad, TRUSS_RADIUS, trussSnapPoints } from './coordinates';
+import { disposeObject } from './dispose';
 
 export interface StageAssembly {
   group: THREE.Group;
@@ -115,20 +116,6 @@ function buildTruss(truss: Truss): { group: THREE.Group; snapMesh: THREE.Instanc
   group.add(snapMesh);
 
   return { group, snapMesh };
-}
-
-function disposeObject(root: THREE.Object3D): void {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
-      geometries.add(obj.geometry);
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) materials.add(mat);
-    }
-  });
-  geometries.forEach((g) => g.dispose());
-  materials.forEach((m) => m.dispose());
 }
 
 /** Construye la caja escénica, bambalinas, tarimas, rejilla y todos los trusses. */

@@ -1,11 +1,9 @@
 import { create } from 'zustand';
-import { cloneShow, createDefaultShow, parseShowFile, resolveFixtureState } from './serialization';
+import { cloneShow, createDefaultShow, parseShowFile } from './serialization';
 import {
-  DEFAULT_FIXTURE_STATE,
   type CameraPreset,
   type ConsoleMode,
   type FixtureMount,
-  type FixtureState,
   type FixtureStatePatch,
   type PatchEntry,
   type SelectionMode,
@@ -17,8 +15,8 @@ export interface ConsoleState {
   show: ShowFile;
   mode: ConsoleMode;
   selection: string[];
-  /** Valores objetivo del programador; el motor 3D interpola internamente. */
-  programmer: FixtureState;
+  /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
+  programmer: FixtureStatePatch;
   activeCueId: string | null;
   cameraPreset: CameraPreset;
   showGrid: boolean;
@@ -58,8 +56,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   show: createDefaultShow(),
   mode: 'build',
   selection: ['fix-01'],
-  programmer: { ...DEFAULT_FIXTURE_STATE },
-  activeCueId: null,
+  programmer: {},
+  activeCueId: 'cue-1',
   cameraPreset: 'foh',
   showGrid: true,
   showAxes: false,
@@ -72,10 +70,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   setSelection: (ids) => {
     const valid = new Set(get().show.patch.map((f) => f.id));
     const selection = ids.filter((id) => valid.has(id));
-    set({
-      selection,
-      programmer: selection.length > 0 ? { ...DEFAULT_FIXTURE_STATE } : { ...DEFAULT_FIXTURE_STATE },
-    });
+    set({ selection, programmer: {} });
   },
 
   selectByMode: (mode) => {
@@ -166,7 +161,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       show,
       selection: [],
       activeCueId: null,
-      programmer: resolveFixtureState({}),
+      programmer: {},
     });
   },
 
@@ -174,8 +169,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set({
       show: cloneShow(createDefaultShow()),
       selection: ['fix-01'],
-      activeCueId: null,
-      programmer: resolveFixtureState({}),
+      activeCueId: 'cue-1',
+      programmer: {},
       cameraPreset: 'foh',
     }),
 }));
