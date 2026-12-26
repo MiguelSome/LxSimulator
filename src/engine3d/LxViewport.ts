@@ -33,11 +33,30 @@ export class LxViewport {
   private gizmoTarget: THREE.Object3D | null = null;
   private onGizmoMove: ((position: THREE.Vector3) => void) | null = null;
   private onModelPick: ((id: string | null) => void) | null = null;
+  private onFixturePick: ((id: string, additive: boolean) => void) | null = null;
+  private onTrussPick: ((id: string) => void) | null = null;
   private onAimTarget: ((position: THREE.Vector3) => void) | null = null;
   private readonly floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
+  private rightClickSequence: { time: number; x: number; y: number } | null = null;
   private readonly handleCanvasPointerDown = (event: PointerEvent): void => {
+    if (event.button === 2) {
+      const now = performance.now();
+      const previous = this.rightClickSequence;
+      if (
+        previous &&
+        now - previous.time <= 450 &&
+        Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= 24
+      ) {
+        this.rightClickSequence = null;
+        event.preventDefault();
+        this.aimAtClientPosition(event.clientX, event.clientY);
+      } else {
+        this.rightClickSequence = { time: now, x: event.clientX, y: event.clientY };
+      }
+      return;
+    }
     if (event.button !== 0) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(
@@ -45,6 +64,25 @@ export class LxViewport {
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const fixtureHits = this.raycaster.intersectObjects(this.fixtureRoot.children, true);
+    const fixtureHit = fixtureHits.find((hit) => {
+      let object: THREE.Object3D | null = hit.object;
+      while (object) {
+        if (typeof object.userData.fixtureId === 'string') return true;
+        object = object.parent;
+      }
+      return false;
+    });
+    if (fixtureHit) {
+      let object: THREE.Object3D | null = fixtureHit.object;
+      while (object) {
+        if (typeof object.userData.fixtureId === 'string') {
+          this.onFixturePick?.(object.userData.fixtureId, event.shiftKey || event.ctrlKey || event.metaKey);
+          return;
+        }
+        object = object.parent;
+      }
+    }
     const hits = this.raycaster.intersectObjects(this.scene.children, true);
     const modelHit = hits.find((hit) => {
       let object: THREE.Object3D | null = hit.object;
@@ -68,14 +106,29 @@ export class LxViewport {
     }
   };
 
-  private readonly handleCanvasDoubleClick = (event: MouseEvent): void => {
-    if (event.button !== 2) return;
-    event.preventDefault();
-    this.aimAtClientPosition(event.clientX, event.clientY);
-  };
-
   private readonly handleContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
+  };
+
+  private readonly handleCanvasDoubleClick = (event: MouseEvent): void => {
+    if (event.button !== 0) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const hits = this.raycaster.intersectObjects(this.scene.children, true);
+    for (const hit of hits) {
+      let object: THREE.Object3D | null = hit.object;
+      while (object) {
+        if (typeof object.userData.trussId === 'string') {
+          this.onTrussPick?.(object.userData.trussId);
+          return;
+        }
+        object = object.parent;
+      }
+    }
   };
 
   private aimAtClientPosition(clientX: number, clientY: number): void {
@@ -165,6 +218,14 @@ export class LxViewport {
 
   setModelPickCallback(callback?: (id: string | null) => void): void {
     this.onModelPick = callback ?? null;
+  }
+
+  setFixturePickCallback(callback?: (id: string, additive: boolean) => void): void {
+    this.onFixturePick = callback ?? null;
+  }
+
+  setTrussPickCallback(callback?: (id: string) => void): void {
+    this.onTrussPick = callback ?? null;
   }
 
   setAimTargetCallback(callback?: (position: THREE.Vector3) => void): void {

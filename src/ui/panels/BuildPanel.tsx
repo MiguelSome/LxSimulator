@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { createPatchEntry, createStageModel, useConsoleStore } from '../../core/store';
-import type { FixtureMount, TrussProfile } from '../../core/types';
+import type { FixtureCategory, FixtureMount, TrussProfile } from '../../core/types';
+import {
+  FIXTURE_LIBRARY,
+  FIXTURE_MANUFACTURERS,
+  createGenericFixtureDefinition,
+  createGenericFixtureMode,
+} from '../../fixtures/fixtureLibrary';
 
 const inputClass = 'w-full rounded border border-slate-700 bg-[#0B0D10] px-2 py-1 font-mono text-xs text-slate-200 outline-none focus:border-sky-500';
 const labelClass = 'text-[10px] uppercase tracking-wider text-slate-500';
@@ -16,10 +22,14 @@ export function BuildPanel() {
   const removeModel = useConsoleStore((s) => s.removeModel);
   const updateModel = useConsoleStore((s) => s.updateModel);
   const addTruss = useConsoleStore((s) => s.addTruss);
+  const trussSelection = useConsoleStore((s) => s.trussSelection);
+  const setTrussSelection = useConsoleStore((s) => s.setTrussSelection);
+  const updateTruss = useConsoleStore((s) => s.updateTruss);
   const removeTruss = useConsoleStore((s) => s.removeTruss);
   const addFixture = useConsoleStore((s) => s.addFixture);
   const removeFixture = useConsoleStore((s) => s.removeFixture);
   const updatePatchEntry = useConsoleStore((s) => s.updatePatchEntry);
+  const addFixtureDefinition = useConsoleStore((s) => s.addFixtureDefinition);
 
   const [trussY, setTrussY] = useState(6.5);
   const [trussZ, setTrussZ] = useState(0);
@@ -30,11 +40,19 @@ export function BuildPanel() {
   const [trussId, setTrussId] = useState<string>('truss-front');
   const [offsetX, setOffsetX] = useState(0);
   const [mount, setMount] = useState<FixtureMount>('down');
+  const [librarySearch, setLibrarySearch] = useState('');
+  const [libraryManufacturer, setLibraryManufacturer] = useState('all');
+  const [libraryCategory, setLibraryCategory] = useState<'all' | FixtureCategory>('all');
+  const [libraryEntryId, setLibraryEntryId] = useState(FIXTURE_LIBRARY[0]?.id ?? '');
+  const [libraryUniverse, setLibraryUniverse] = useState(1);
+  const [libraryAddress, setLibraryAddress] = useState(1);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   const selectedEntry = selection.length === 1
     ? show.patch.find((entry) => entry.id === selection[0])
     : undefined;
   const selectedModel = models.find((model) => model.id === modelSelection);
+  const selectedTruss = show.stage.trusses.find((truss) => truss.id === trussSelection);
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3 text-xs">
@@ -44,7 +62,15 @@ export function BuildPanel() {
         </h2>
         <div className="flex flex-col gap-1">
           {show.stage.trusses.map((truss) => (
-            <div key={truss.id} className="flex items-center justify-between rounded bg-[#1A1E25] px-2 py-1.5">
+            <div
+              key={truss.id}
+              onDoubleClick={() => setTrussSelection(truss.id)}
+              className={`flex cursor-pointer items-center justify-between rounded px-2 py-1.5 ${
+                trussSelection === truss.id
+                  ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40'
+                  : 'bg-[#1A1E25] text-slate-400'
+              }`}
+            >
               <div>
                 <div className="font-mono text-[11px] text-slate-200">{truss.id}</div>
                 <div className="text-[10px] text-slate-500">
@@ -91,6 +117,156 @@ export function BuildPanel() {
         </div>
       </section>
 
+      {selectedTruss && (
+        <section>
+          <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400">
+            Truss · {selectedTruss.id}
+          </h2>
+          <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800 bg-[#14171D] p-2">
+            <label className={labelClass}>Altura Y
+              <input type="number" step="0.25" value={selectedTruss.position[1]} onChange={(event) => updateTruss(selectedTruss.id, { position: [selectedTruss.position[0], Number(event.target.value), selectedTruss.position[2]] })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Prof. Z
+              <input type="number" step="0.25" value={selectedTruss.position[2]} onChange={(event) => updateTruss(selectedTruss.id, { position: [selectedTruss.position[0], selectedTruss.position[1], Number(event.target.value)] })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Longitud
+              <input type="number" min={1} step="0.5" value={selectedTruss.length} onChange={(event) => updateTruss(selectedTruss.id, { length: Math.max(1, Number(event.target.value)) })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Perfil
+              <select value={selectedTruss.profile ?? 'triangle'} onChange={(event) => updateTruss(selectedTruss.id, { profile: event.target.value as TrussProfile })} className={inputClass}>
+                <option value="triangle">Triangular</option>
+                <option value="square">Cuadrado</option>
+              </select>
+            </label>
+          </div>
+        </section>
+      )}
+
+      <section>
+        <button
+          type="button"
+          onClick={() => setLibraryOpen((open) => !open)}
+          className="mb-2 flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400"
+        >
+          <span>Biblioteca · perfiles</span>
+          <span className="text-slate-500">{libraryOpen ? '▲' : '▼'}</span>
+        </button>
+        {libraryOpen && (
+          <>
+            <div className="grid grid-cols-2 gap-1.5">
+          <input
+            value={librarySearch}
+            onChange={(event) => setLibrarySearch(event.target.value)}
+            placeholder="Buscar modelo..."
+            className={inputClass}
+          />
+          <select
+            value={libraryManufacturer}
+            onChange={(event) => setLibraryManufacturer(event.target.value)}
+            className={inputClass}
+          >
+            <option value="all">Todos los fabricantes</option>
+            {FIXTURE_MANUFACTURERS.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </select>
+          <select
+            value={libraryCategory}
+            onChange={(event) => setLibraryCategory(event.target.value as 'all' | FixtureCategory)}
+            className={`${inputClass} col-span-2`}
+          >
+            <option value="all">Todas las categorías</option>
+            {(['beam', 'spot', 'wash', 'hybrid', 'par', 'fresnel', 'cyc', 'pixel', 'strobe', 'blinder', 'followspot', 'theatre', 'effect'] as FixtureCategory[]).map((category) => (
+              <option key={category} value={category}>{category}</option>
+            ))}
+          </select>
+            </div>
+        <div className="mt-2 flex max-h-36 flex-col gap-0.5 overflow-y-auto">
+          {FIXTURE_LIBRARY.filter((entry) => {
+            const query = librarySearch.trim().toLowerCase();
+            const manufacturerMatch = libraryManufacturer === 'all' || entry.manufacturerId === libraryManufacturer;
+            const categoryMatch = libraryCategory === 'all' || entry.category === libraryCategory;
+            const searchMatch = !query ||
+              entry.modelName.toLowerCase().includes(query) ||
+              FIXTURE_MANUFACTURERS.find((item) => item.id === entry.manufacturerId)?.name.toLowerCase().includes(query);
+            return manufacturerMatch && categoryMatch && searchMatch;
+          }).map((entry) => {
+            const manufacturer = FIXTURE_MANUFACTURERS.find((item) => item.id === entry.manufacturerId);
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => setLibraryEntryId(entry.id)}
+                className={`rounded px-2 py-1.5 text-left transition ${
+                  libraryEntryId === entry.id
+                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40'
+                    : 'text-slate-400 hover:bg-[#1A1E25]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="truncate font-mono text-[10px]">{manufacturer?.name} · {entry.modelName}</span>
+                  <span className="ml-2 text-[9px] uppercase text-amber-400/80">{entry.verificationStatus}</span>
+                </div>
+                <div className="mt-0.5 text-[9px] text-slate-500">{entry.category} · {entry.revision ?? 'variante por verificar'}</div>
+              </button>
+            );
+          })}
+        </div>
+        {(() => {
+          const entry = FIXTURE_LIBRARY.find((item) => item.id === libraryEntryId);
+          if (!entry) return null;
+          const mode = createGenericFixtureMode(entry);
+          const manufacturer = FIXTURE_MANUFACTURERS.find((item) => item.id === entry.manufacturerId);
+          return (
+            <div className="mt-2 rounded border border-amber-500/20 bg-amber-500/5 p-2">
+              <div className="text-[10px] text-amber-200">
+                {manufacturer?.name} · {entry.modelName}
+              </div>
+              <div className="mt-1 text-[9px] leading-relaxed text-slate-500">
+                Perfil aproximado sin canales DMX oficiales. Pendiente GDTF/manual de la variante exacta.
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <label className={labelClass}>Modo DMX
+                  <input value={mode.modeName} readOnly className={inputClass} />
+                </label>
+                <label className={labelClass}>Universo
+                  <input type="number" min={1} value={libraryUniverse} onChange={(event) => setLibraryUniverse(Math.max(1, Number(event.target.value)))} className={inputClass} />
+                </label>
+                <label className={labelClass}>Dirección
+                  <input type="number" min={1} max={512} value={libraryAddress} onChange={(event) => setLibraryAddress(Math.max(1, Math.min(512, Number(event.target.value))))} className={inputClass} />
+                </label>
+                <button
+                  onClick={() => {
+                    const definitionId = `library-${entry.id}`;
+                    const definition = createGenericFixtureDefinition(entry);
+                    addFixtureDefinition(definitionId, definition);
+                    addFixture({
+                      ...createPatchEntry({
+                        definitionId,
+                        trussId: trussId || null,
+                        offsetX,
+                        mount,
+                        fixtureModeId: mode.id,
+                        label: `${manufacturer?.name ?? ''} ${entry.modelName}`,
+                        existing: show.patch,
+                      }),
+                      universe: libraryUniverse,
+                      dmxAddress: libraryAddress,
+                      patchStatus: 'pending',
+                    });
+                  }}
+                  className="self-end rounded bg-sky-500/20 px-2 py-1.5 text-[10px] font-medium text-sky-300 ring-1 ring-sky-500/40"
+                >
+                  + Añadir
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+          </>
+        )}
+      </section>
+
       <section>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400">
@@ -114,6 +290,18 @@ export function BuildPanel() {
                   active ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40' : 'text-slate-400 hover:bg-[#1A1E25]'
                 }`}
               >
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={() => setSelection(
+                    active
+                      ? selection.filter((id) => id !== entry.id)
+                      : [...selection, entry.id],
+                  )}
+                  onClick={(event) => event.stopPropagation()}
+                  className="mr-1.5 accent-sky-400"
+                  aria-label={`Seleccionar ${entry.label ?? entry.id}`}
+                />
                 <span className="truncate">{entry.label ?? entry.id}</span>
                 <span className="flex items-center gap-2 text-[10px] text-slate-500">
                   <span>U{entry.universe}:{entry.dmxAddress}</span>
@@ -195,6 +383,21 @@ export function BuildPanel() {
                 <option value="up">Hacia arriba</option>
               </select>
             </label>
+            {show.fixtureDefinitions[selectedEntry.definitionId]?.modes && (
+              <label className={labelClass}>Modo DMX
+                <select
+                  value={selectedEntry.fixtureModeId ?? show.fixtureDefinitions[selectedEntry.definitionId]?.selectedModeId ?? ''}
+                  onChange={(event) => updatePatchEntry(selectedEntry.id, { fixtureModeId: event.target.value })}
+                  className={inputClass}
+                >
+                  {show.fixtureDefinitions[selectedEntry.definitionId]?.modes?.map((mode) => (
+                    <option key={mode.id} value={mode.id}>
+                      {mode.modeName} · {mode.dmxFootprint === 0 ? 'sin perfil oficial' : `${mode.dmxFootprint} canales`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
         </section>
       )}

@@ -9,9 +9,11 @@ const WAVEFORMS: FxWaveform[] = ['sine', 'cosine', 'triangle', 'pwm'];
 const CHANNELS: FxChannel[] = ['dimmer', 'pan', 'tilt', 'zoom', 'color'];
 
 export function ShowPanel() {
+  const patch = useConsoleStore((s) => s.show.patch);
   const fx = useConsoleStore((s) => s.show.fx ?? []);
   const atmosphere = useConsoleStore((s) => s.show.atmosphere);
   const selection = useConsoleStore((s) => s.selection);
+  const setSelection = useConsoleStore((s) => s.setSelection);
   const selectByMode = useConsoleStore((s) => s.selectByMode);
   const addFx = useConsoleStore((s) => s.addFx);
   const updateFx = useConsoleStore((s) => s.updateFx);
@@ -41,6 +43,33 @@ export function ShowPanel() {
               {mode}
             </button>
           ))}
+        </div>
+        <div className="mt-2 grid max-h-28 grid-cols-2 gap-1 overflow-y-auto">
+          {patch.map((entry) => {
+            const active = selection.includes(entry.id);
+            return (
+              <label
+                key={entry.id}
+                className={`flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1.5 font-mono text-[10px] ${
+                  active
+                    ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                    : 'border-slate-800 bg-[#0B0D10] text-slate-400'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={() => setSelection(
+                    active
+                      ? selection.filter((id) => id !== entry.id)
+                      : [...selection, entry.id],
+                  )}
+                  className="accent-sky-400"
+                />
+                {entry.label ?? entry.id}
+              </label>
+            );
+          })}
         </div>
       </section>
 

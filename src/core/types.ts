@@ -38,11 +38,99 @@ export interface StageModel {
   rotationY?: number; // grados, 0 = mirando al público (+Z)
 }
 
+export type FixtureCategory =
+  | 'beam'
+  | 'spot'
+  | 'wash'
+  | 'hybrid'
+  | 'par'
+  | 'fresnel'
+  | 'cyc'
+  | 'pixel'
+  | 'strobe'
+  | 'blinder'
+  | 'followspot'
+  | 'theatre'
+  | 'effect';
+
+export type OpticalBehavior =
+  | 'beam'
+  | 'spot'
+  | 'profile'
+  | 'wash'
+  | 'flood'
+  | 'cyc'
+  | 'pixel'
+  | 'strobe'
+  | 'followspot'
+  | 'atmospheric'
+  | 'mixed';
+
 export type FixtureType =
   | 'moving-head-beam'
   | 'moving-head-spot'
   | 'moving-head-wash'
-  | 'led-bar-blinder';
+  | 'led-bar-blinder'
+  | 'moving-head-hybrid'
+  | 'par'
+  | 'fresnel'
+  | 'cyc'
+  | 'pixel-bar'
+  | 'strobe'
+  | 'blinder'
+  | 'followspot'
+  | 'theatre'
+  | 'effect';
+
+export type VerificationStatus = 'verified' | 'partially_verified' | 'generic' | 'unverified';
+
+export interface SourceReference {
+  label: string;
+  url: string;
+  kind: 'official-manual' | 'gdtf' | 'manufacturer' | 'other';
+}
+
+export interface FixtureChannelFunction {
+  dmxMin: number;
+  dmxMax: number;
+  name: string;
+}
+
+export interface FixtureChannelDefinition {
+  offset: number;
+  name: string;
+  attribute: string;
+  coarseFine?: 'coarse' | 'fine';
+  defaultValue?: number;
+  physicalUnit?: string;
+  minPhysical?: number;
+  maxPhysical?: number;
+  invertible?: boolean;
+  functions?: FixtureChannelFunction[];
+}
+
+export interface FixtureMode {
+  id: string;
+  modeName: string;
+  dmxFootprint: number;
+  channelDefinitions: FixtureChannelDefinition[];
+  pixelMapping?: {
+    pixels: number;
+    rows?: number;
+    columns?: number;
+  };
+  modeNotes?: string;
+}
+
+export interface FixtureSimulationProfile {
+  beamShape: 'narrow' | 'spot' | 'wash' | 'flood' | 'pixel' | 'broad';
+  edgeSoftness: number;
+  minBeamAngle: number | null;
+  maxBeamAngle: number | null;
+  colorMixingModel: 'rgb' | 'rgbw' | 'rgba' | 'cmy' | 'color-wheel' | 'unknown';
+  supportedFeatures: string[];
+  approximate: boolean;
+}
 
 export interface FixtureDefinition {
   type: FixtureType;
@@ -55,6 +143,24 @@ export interface FixtureDefinition {
   hasZoom?: boolean;
   hasStrobe?: boolean;
   pixelCount?: number; // LED Bar / Blinder
+  manufacturerId?: string;
+  modelName?: string;
+  revision?: string;
+  fixtureCategory?: FixtureCategory;
+  opticalBehavior?: OpticalBehavior;
+  description?: string;
+  sourceReferences?: SourceReference[];
+  verificationStatus?: VerificationStatus;
+  modes?: FixtureMode[];
+  selectedModeId?: string;
+  simulationProfile?: FixtureSimulationProfile;
+  hasGobo?: boolean;
+  hasGoboRotation?: boolean;
+  hasPrism?: boolean;
+  hasFrost?: boolean;
+  hasFocus?: boolean;
+  hasIris?: boolean;
+  hasShutter?: boolean;
 }
 
 export type FixtureMount = 'down' | 'up';
@@ -70,6 +176,8 @@ export interface PatchEntry {
   dmxAddress: number; // 1-based
   mount?: FixtureMount;
   label?: string;
+  fixtureModeId?: string;
+  patchStatus?: 'patched' | 'pending';
 }
 
 export type FxWaveform = 'sine' | 'cosine' | 'triangle' | 'pwm';
@@ -83,6 +191,15 @@ export interface FixtureState {
   tilt: number; // grados
   zoom: number; // grados
   strobe: number; // Hz, 0 = fijo
+  gobo?: number;
+  goboRotation?: number; // RPM/velocidad normalizada
+  prism?: number;
+  prismRotation?: number;
+  frost?: number; // 0..1
+  focus?: number; // 0..1
+  iris?: number; // 0..1
+  shutter?: number; // 0..1, 1 abierto
+  pixelColors?: string[];
 }
 
 export type FixtureStatePatch = Partial<FixtureState>;
@@ -157,6 +274,14 @@ export const DEFAULT_FIXTURE_STATE: Readonly<FixtureState> = Object.freeze({
   tilt: 0,
   zoom: 12,
   strobe: 0,
+  gobo: 0,
+  goboRotation: 0,
+  prism: 0,
+  prismRotation: 0,
+  frost: 0,
+  focus: 1,
+  iris: 1,
+  shutter: 1,
 });
 
 export const SHOW_FILE_VERSION = '1.0.0';

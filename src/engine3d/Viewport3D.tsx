@@ -8,17 +8,20 @@ interface Viewport3DProps {
   gizmoTarget?: Object3D | null;
   onGizmoMove?: (position: Vector3) => void;
   onModelPick?: (id: string | null) => void;
+  onFixturePick?: (id: string, additive: boolean) => void;
+  onTrussPick?: (id: string) => void;
   onAimTarget?: (position: Vector3) => void;
 }
 
 /** Puente entre el estado objetivo (Zustand) y el bucle 3D imperativo. */
-export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove, onModelPick, onAimTarget }: Viewport3DProps) {
+export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove, onModelPick, onFixturePick, onTrussPick, onAimTarget }: Viewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<LxViewport | null>(null);
   const readyCallbackRef = useRef(onViewportReady);
   readyCallbackRef.current = onViewportReady;
 
   const show = useConsoleStore((s) => s.show);
+  const stageRevision = useConsoleStore((s) => s.stageRevision);
   const cameraPreset = useConsoleStore((s) => s.cameraPreset);
   const showGrid = useConsoleStore((s) => s.showGrid);
   const showAxes = useConsoleStore((s) => s.showAxes);
@@ -45,7 +48,7 @@ export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove, o
 
   useEffect(() => {
     viewportRef.current?.syncStage(show, { showGrid, showAxes, showSelectionRings });
-  }, [show, showGrid, showAxes, showSelectionRings]);
+  }, [show, stageRevision, showGrid, showAxes, showSelectionRings]);
 
   useEffect(() => {
     viewportRef.current?.setCameraPreset(cameraPreset, useConsoleStore.getState().show.stage);
@@ -58,6 +61,14 @@ export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove, o
   useEffect(() => {
     viewportRef.current?.setModelPickCallback(onModelPick);
   }, [onModelPick]);
+
+  useEffect(() => {
+    viewportRef.current?.setFixturePickCallback(onFixturePick);
+  }, [onFixturePick]);
+
+  useEffect(() => {
+    viewportRef.current?.setTrussPickCallback(onTrussPick);
+  }, [onTrussPick]);
 
   useEffect(() => {
     viewportRef.current?.setAimTargetCallback(onAimTarget);

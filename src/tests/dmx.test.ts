@@ -16,6 +16,41 @@ import { DmxBuffer, degreesToDmx16, dmx16ToDegrees, dmxToDimmer, dimmerToDmx, he
 import { createDefaultShow } from '../core/serialization';
 
 describe('conversión DMX', () => {
+  it('no escribe canales DMX ficticios para perfiles genéricos sin modo oficial', () => {
+    const show = createDefaultShow();
+    show.fixtureDefinitions['generic-beam'] = {
+      type: 'moving-head-beam',
+      minBeamAngle: 2,
+      maxBeamAngle: 8,
+      panRange: 540,
+      tiltRange: 270,
+      hasColorWheel: true,
+      hasDimmer: true,
+      verificationStatus: 'generic',
+      modes: [{
+        id: 'generic',
+        modeName: 'Generic / Sin perfil oficial',
+        dmxFootprint: 0,
+        channelDefinitions: [],
+      }],
+      selectedModeId: 'generic',
+    };
+    show.patch = [{
+      id: 'generic-01',
+      definitionId: 'generic-beam',
+      trussId: null,
+      offsetX: 0,
+      universe: 3,
+      dmxAddress: 1,
+      fixtureModeId: 'generic',
+      patchStatus: 'pending',
+    }];
+    const buffer = new DmxBuffer();
+    buffer.write(show, {
+      'generic-01': resolveFixtureState({ dimmer: 1, color: '#FFFFFF' }),
+    });
+    expect(buffer.getUniverse(3).every((value) => value === 0)).toBe(true);
+  });
   it('round-trip exacto 16-bit en valores representativos de coarse/fine', () => {
     for (const coarse of [0, 37, 128, 200, 255]) {
       for (const fine of [0, 1, 127, 254, 255]) {

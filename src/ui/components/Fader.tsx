@@ -8,6 +8,9 @@ interface FaderProps {
   step?: number;
   format?: (value: number) => string;
   accent?: string;
+  editScale?: number;
+  editUnit?: string;
+  editDecimals?: number;
   onChange: (value: number) => void;
 }
 
@@ -19,10 +22,15 @@ export function Fader({
   step = 0.01,
   format,
   accent = '#38bdf8',
+  editScale = 1,
+  editUnit = '',
+  editDecimals = 2,
   onChange,
 }: FaderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
   const normalized = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const quantize = (raw: number) => {
     const clamped = Math.max(min, Math.min(max, raw));
@@ -64,9 +72,42 @@ export function Fader({
           style={{ bottom: `${normalized * 100}%` }}
         />
       </div>
-      <span className="font-mono text-[11px] tabular-nums text-slate-200">
-        {format ? format(value) : value.toFixed(2)}
-      </span>
+      {editing ? (
+        <input
+          autoFocus
+          type="number"
+          min={min * editScale}
+          max={max * editScale}
+          step={step * editScale}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => {
+            const raw = Number(draft);
+            if (Number.isFinite(raw)) {
+              const clamped = Math.max(min * editScale, Math.min(max * editScale, raw));
+              onChange(clamped / editScale);
+            }
+            setEditing(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') setEditing(false);
+          }}
+          className="h-5 w-14 rounded border border-sky-500/60 bg-[#0B0D10] px-1 text-center font-mono text-[11px] tabular-nums text-slate-100 outline-none"
+        />
+      ) : (
+        <button
+          type="button"
+          onDoubleClick={() => {
+            setDraft((value * editScale).toFixed(editDecimals));
+            setEditing(true);
+          }}
+          title="Doble clic para escribir"
+          className="font-mono text-[11px] tabular-nums text-slate-200 hover:text-sky-300"
+        >
+          {format ? format(value) : `${value.toFixed(editDecimals)}${editUnit}`}
+        </button>
+      )}
     </div>
   );
 }

@@ -131,6 +131,14 @@ export class CueSequencer {
           current.zoom = lerp(from.zoom, to.zoom, eased);
           current.strobe = lerp(from.strobe, to.strobe, eased);
           current.color = lerpColor(from.color, to.color, eased);
+          if (to.gobo !== undefined) current.gobo = lerp(from.gobo ?? 0, to.gobo, eased);
+          if (to.goboRotation !== undefined) current.goboRotation = lerp(from.goboRotation ?? 0, to.goboRotation, eased);
+          if (to.prism !== undefined) current.prism = lerp(from.prism ?? 0, to.prism, eased);
+          if (to.prismRotation !== undefined) current.prismRotation = lerp(from.prismRotation ?? 0, to.prismRotation, eased);
+          if (to.frost !== undefined) current.frost = lerp(from.frost ?? 0, to.frost, eased);
+          if (to.focus !== undefined) current.focus = lerp(from.focus ?? 1, to.focus, eased);
+          if (to.iris !== undefined) current.iris = lerp(from.iris ?? 1, to.iris, eased);
+          if (to.shutter !== undefined) current.shutter = lerp(from.shutter ?? 1, to.shutter, eased);
           this.baseStates[id] = current;
         }
         if (t >= 1) {

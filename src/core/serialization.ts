@@ -2,12 +2,18 @@ import {
   DEFAULT_FIXTURE_STATE,
   SHOW_FILE_VERSION,
   type Cue,
+  type FixtureCategory,
   type FixtureDefinition,
+  type FixtureMode,
+  type OpticalBehavior,
   type FixtureState,
   type PatchEntry,
   type ShowFile,
+  type SourceReference,
+  type FixtureSimulationProfile,
   type StageModel,
   type Truss,
+  type VerificationStatus,
   type Vec3,
 } from './types';
 
@@ -61,6 +67,52 @@ function parseTruss(value: unknown, path: string): Truss {
   };
 }
 
+function parseMode(value: unknown, path: string): FixtureMode {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  const channelDefinitions = Array.isArray(value.channelDefinitions)
+    ? value.channelDefinitions.map((channel, i) => {
+        if (!isRecord(channel)) throw new ShowFileError(`${path}.channelDefinitions[${i}] debe ser un objeto`);
+        return {
+          offset: assertNumber(channel.offset, `${path}.channelDefinitions[${i}].offset`),
+          name: assertString(channel.name, `${path}.channelDefinitions[${i}].name`),
+          attribute: assertString(channel.attribute, `${path}.channelDefinitions[${i}].attribute`),
+          ...(typeof channel.coarseFine === 'string'
+            ? { coarseFine: channel.coarseFine as 'coarse' | 'fine' }
+            : {}),
+          ...(typeof channel.defaultValue === 'number'
+            ? { defaultValue: channel.defaultValue }
+            : {}),
+          ...(typeof channel.physicalUnit === 'string'
+            ? { physicalUnit: channel.physicalUnit }
+            : {}),
+          ...(typeof channel.invertible === 'boolean'
+            ? { invertible: channel.invertible }
+            : {}),
+        };
+      })
+    : [];
+  return {
+    id: assertString(value.id, `${path}.id`),
+    modeName: assertString(value.modeName, `${path}.modeName`),
+    dmxFootprint: assertNumber(value.dmxFootprint, `${path}.dmxFootprint`),
+    channelDefinitions,
+    ...(typeof value.modeNotes === 'string' ? { modeNotes: value.modeNotes } : {}),
+    ...(isRecord(value.pixelMapping)
+      ? {
+          pixelMapping: {
+            pixels: assertNumber(value.pixelMapping.pixels, `${path}.pixelMapping.pixels`),
+            ...(typeof value.pixelMapping.rows === 'number'
+              ? { rows: value.pixelMapping.rows }
+              : {}),
+            ...(typeof value.pixelMapping.columns === 'number'
+              ? { columns: value.pixelMapping.columns }
+              : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 function parseDefinition(value: unknown, path: string): FixtureDefinition {
   if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
   const type = assertString(value.type, `${path}.type`);
@@ -68,7 +120,17 @@ function parseDefinition(value: unknown, path: string): FixtureDefinition {
     type !== 'moving-head-beam' &&
     type !== 'moving-head-spot' &&
     type !== 'moving-head-wash' &&
-    type !== 'led-bar-blinder'
+    type !== 'led-bar-blinder' &&
+    type !== 'moving-head-hybrid' &&
+    type !== 'par' &&
+    type !== 'fresnel' &&
+    type !== 'cyc' &&
+    type !== 'pixel-bar' &&
+    type !== 'strobe' &&
+    type !== 'blinder' &&
+    type !== 'followspot' &&
+    type !== 'theatre' &&
+    type !== 'effect'
   ) {
     throw new ShowFileError(`${path}.type desconocido: ${type}`);
   }
@@ -85,6 +147,82 @@ function parseDefinition(value: unknown, path: string): FixtureDefinition {
     ...(value.pixelCount !== undefined
       ? { pixelCount: assertNumber(value.pixelCount, `${path}.pixelCount`) }
       : {}),
+    ...(typeof value.manufacturerId === 'string'
+      ? { manufacturerId: value.manufacturerId }
+      : {}),
+    ...(typeof value.modelName === 'string'
+      ? { modelName: value.modelName }
+      : {}),
+    ...(typeof value.revision === 'string'
+      ? { revision: value.revision }
+      : {}),
+    ...(typeof value.fixtureCategory === 'string'
+      ? { fixtureCategory: value.fixtureCategory as FixtureCategory }
+      : {}),
+    ...(typeof value.opticalBehavior === 'string'
+      ? { opticalBehavior: value.opticalBehavior as OpticalBehavior }
+      : {}),
+    ...(typeof value.description === 'string'
+      ? { description: value.description }
+      : {}),
+    ...(typeof value.verificationStatus === 'string'
+      ? { verificationStatus: value.verificationStatus as VerificationStatus }
+      : {}),
+    ...(Array.isArray(value.sourceReferences)
+      ? {
+          sourceReferences: value.sourceReferences
+            .filter(isRecord)
+            .map((source) => ({
+              label: assertString(source.label, `${path}.sourceReferences.label`),
+              url: assertString(source.url, `${path}.sourceReferences.url`),
+              kind: source.kind === 'official-manual' ||
+                source.kind === 'gdtf' ||
+                source.kind === 'manufacturer'
+                ? source.kind
+                : 'other',
+            } satisfies SourceReference)),
+        }
+      : {}),
+    ...(isRecord(value.simulationProfile)
+      ? {
+          simulationProfile: {
+            beamShape: value.simulationProfile.beamShape === 'narrow' ||
+              value.simulationProfile.beamShape === 'spot' ||
+              value.simulationProfile.beamShape === 'wash' ||
+              value.simulationProfile.beamShape === 'flood' ||
+              value.simulationProfile.beamShape === 'pixel'
+              ? value.simulationProfile.beamShape
+              : 'broad',
+            edgeSoftness: assertNumber(value.simulationProfile.edgeSoftness, `${path}.simulationProfile.edgeSoftness`),
+            minBeamAngle: typeof value.simulationProfile.minBeamAngle === 'number'
+              ? value.simulationProfile.minBeamAngle
+              : null,
+            maxBeamAngle: typeof value.simulationProfile.maxBeamAngle === 'number'
+              ? value.simulationProfile.maxBeamAngle
+              : null,
+            colorMixingModel: typeof value.simulationProfile.colorMixingModel === 'string'
+              ? value.simulationProfile.colorMixingModel as FixtureSimulationProfile['colorMixingModel']
+              : 'unknown',
+            supportedFeatures: Array.isArray(value.simulationProfile.supportedFeatures)
+              ? value.simulationProfile.supportedFeatures.filter((item): item is string => typeof item === 'string')
+              : [],
+            approximate: Boolean(value.simulationProfile.approximate),
+          },
+        }
+      : {}),
+    ...(Array.isArray(value.modes)
+      ? { modes: value.modes.map((mode, i) => parseMode(mode, `${path}.modes[${i}]`)) }
+      : {}),
+    ...(typeof value.selectedModeId === 'string'
+      ? { selectedModeId: value.selectedModeId }
+      : {}),
+    ...(value.hasGobo !== undefined ? { hasGobo: Boolean(value.hasGobo) } : {}),
+    ...(value.hasGoboRotation !== undefined ? { hasGoboRotation: Boolean(value.hasGoboRotation) } : {}),
+    ...(value.hasPrism !== undefined ? { hasPrism: Boolean(value.hasPrism) } : {}),
+    ...(value.hasFrost !== undefined ? { hasFrost: Boolean(value.hasFrost) } : {}),
+    ...(value.hasFocus !== undefined ? { hasFocus: Boolean(value.hasFocus) } : {}),
+    ...(value.hasIris !== undefined ? { hasIris: Boolean(value.hasIris) } : {}),
+    ...(value.hasShutter !== undefined ? { hasShutter: Boolean(value.hasShutter) } : {}),
   };
 }
 
@@ -105,6 +243,12 @@ function parsePatchEntry(value: unknown, path: string): PatchEntry {
     dmxAddress: assertNumber(value.dmxAddress, `${path}.dmxAddress`),
     ...(value.mount === 'up' || value.mount === 'down' ? { mount: value.mount } : {}),
     ...(value.label !== undefined ? { label: String(value.label) } : {}),
+    ...(typeof value.fixtureModeId === 'string'
+      ? { fixtureModeId: value.fixtureModeId }
+      : {}),
+    ...(value.patchStatus === 'pending' || value.patchStatus === 'patched'
+      ? { patchStatus: value.patchStatus }
+      : {}),
   };
 }
 

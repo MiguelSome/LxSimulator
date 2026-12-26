@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { serializeShowFile } from '../core/serialization';
 import { useConsoleStore } from '../core/store';
 import type { CameraPreset } from '../core/types';
@@ -95,11 +95,33 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
     if (id) useConsoleStore.getState().setModelSelection(id);
   }, []);
 
+  const onFixturePick = useCallback((id: string, additive: boolean) => {
+    const state = useConsoleStore.getState();
+    if (additive) {
+      state.setSelection(
+        state.selection.includes(id)
+          ? state.selection.filter((fixtureId) => fixtureId !== id)
+          : [...state.selection, id],
+      );
+    } else {
+      state.setSelection([id]);
+    }
+  }, []);
+
+  const onTrussPick = useCallback((id: string) => {
+    useConsoleStore.getState().setTrussSelection(id);
+  }, []);
+
   const onAimTarget = useCallback((position: Vector3) => {
     const state = useConsoleStore.getState();
     if (state.selection.length === 0) return;
+    const target = new Vector3(
+      Math.max(-state.show.stage.width / 2, Math.min(state.show.stage.width / 2, position.x)),
+      0,
+      Math.max(-state.show.stage.depth / 2, Math.min(state.show.stage.depth / 2, position.z)),
+    );
     for (const id of state.selection) {
-      const aim = controller.aimFixture(id, position);
+      const aim = controller.aimFixture(id, target);
       if (aim) state.setFixtureProgrammer(id, aim);
     }
   }, [controller]);
@@ -205,6 +227,8 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
           gizmoTarget={gizmoTarget}
           onGizmoMove={onGizmoMove}
           onModelPick={onModelPick}
+          onFixturePick={onFixturePick}
+          onTrussPick={onTrussPick}
           onAimTarget={onAimTarget}
         />
 

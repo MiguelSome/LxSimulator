@@ -53,6 +53,46 @@ describe('serialización ShowFile', () => {
     expect(restored.models).toEqual(show.models);
   });
 
+  it('conserva una definición de biblioteca genérica y su modo de patch', () => {
+    const show = createDefaultShow();
+    show.fixtureDefinitions['library-generic'] = {
+      type: 'moving-head-beam',
+      minBeamAngle: 2,
+      maxBeamAngle: 8,
+      panRange: 540,
+      tiltRange: 270,
+      hasColorWheel: true,
+      hasDimmer: true,
+      manufacturerId: 'claypaky',
+      modelName: 'Sharpy',
+      fixtureCategory: 'beam',
+      opticalBehavior: 'beam',
+      verificationStatus: 'generic',
+      modes: [{
+        id: 'generic',
+        modeName: 'Generic / Sin perfil oficial',
+        dmxFootprint: 0,
+        channelDefinitions: [],
+      }],
+      selectedModeId: 'generic',
+    };
+    show.patch.push({
+      id: 'library-01',
+      definitionId: 'library-generic',
+      trussId: null,
+      offsetX: 0,
+      universe: 2,
+      dmxAddress: 1,
+      fixtureModeId: 'generic',
+      patchStatus: 'pending',
+    });
+
+    const restored = parseShowFile(serializeShowFile(show));
+    expect(restored.fixtureDefinitions['library-generic']?.verificationStatus).toBe('generic');
+    expect(restored.fixtureDefinitions['library-generic']?.modes?.[0]?.channelDefinitions).toEqual([]);
+    expect(restored.patch.at(-1)?.fixtureModeId).toBe('generic');
+  });
+
   it('rechaza una altura de intérprete fuera del rango válido', () => {
     const show = createDefaultShow();
     show.models = [{

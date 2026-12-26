@@ -21,10 +21,12 @@ export interface ShowHistory {
 
 export interface ConsoleState {
   show: ShowFile;
+  stageRevision: number;
   history: ShowHistory;
   mode: ConsoleMode;
   selection: string[];
   modelSelection: string | null;
+  trussSelection: string | null;
   /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
   programmer: FixtureStatePatch;
   /** Ediciones pendientes del programador conservadas por foco al cambiar la selección. */
@@ -44,11 +46,17 @@ export interface ConsoleState {
   setFixtureProgrammer: (id: string, patch: FixtureStatePatch) => void;
   clearProgrammer: () => void;
   setActiveCue: (cueId: string | null) => void;
+  goToCue: (index: number) => void;
+  nextCue: () => void;
+  previousCue: () => void;
   setAtmosphere: (patch: Partial<NonNullable<ShowFile['atmosphere']>>) => void;
 
   addTruss: (truss: Truss) => void;
+  setTrussSelection: (id: string | null) => void;
+  updateTruss: (id: string, patch: Partial<Truss>) => void;
   removeTruss: (id: string) => void;
   addFixture: (entry: PatchEntry) => void;
+  addFixtureDefinition: (id: string, definition: import('./types').FixtureDefinition) => void;
   removeFixture: (id: string) => void;
   updatePatchEntry: (id: string, patch: Partial<PatchEntry>) => void;
   setModelSelection: (id: string | null) => void;
@@ -91,12 +99,36 @@ function nextDmxAddress(patch: PatchEntry[]): number {
   return patch.reduce((max, entry) => Math.max(max, entry.dmxAddress), 0) + 10;
 }
 
+function commonFixtureState(
+  ids: readonly string[],
+  states: Record<string, FixtureStatePatch>,
+): FixtureStatePatch {
+  if (ids.length === 0) return {};
+  const keys = new Set(Object.keys(states[ids[0]!] ?? {}));
+  for (const id of ids.slice(1)) {
+    for (const key of [...keys]) {
+      if (!Object.prototype.hasOwnProperty.call(states[id] ?? {}, key)) keys.delete(key);
+    }
+  }
+  const common: FixtureStatePatch = {};
+  for (const key of keys) {
+    const typedKey = key as keyof FixtureStatePatch;
+    const first = (states[ids[0]!] ?? {})[typedKey];
+    if (ids.every((id) => (states[id] ?? {})[typedKey] === first)) {
+      Object.assign(common, { [typedKey]: first });
+    }
+  }
+  return common;
+}
+
 export const useConsoleStore = create<ConsoleState>((set, get) => ({
   show: createDefaultShow(),
+  stageRevision: 0,
   history: { past: [], future: [] },
   mode: 'build',
   selection: ['fix-01'],
   modelSelection: null,
+  trussSelection: null,
   programmer: {},
   fixtureProgrammer: {},
   activeCueId: 'cue-1',
@@ -114,14 +146,15 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set((state) => {
       const selection = ids.filter((id) => valid.has(id));
       const activeCue = state.show.cues.find((cue) => cue.id === state.activeCueId);
-      const programmer = selection.length === 1
-        ? {
-            ...(activeCue?.states[selection[0]!]
-              ?? state.fixtureProgrammer[selection[0]!]
-              ?? {}),
-          }
-        : {};
-      return { selection, modelSelection: null, programmer };
+      const states: Record<string, FixtureStatePatch> = {};
+      for (const id of selection) {
+        states[id] = {
+          ...(activeCue?.states[id] ?? {}),
+          ...(state.fixtureProgrammer[id] ?? {}),
+        };
+      }
+      const programmer = commonFixtureState(selection, states);
+      return { selection, modelSelection: null, trussSelection: null, programmer };
     });
   },
 
@@ -129,18 +162,28 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set((state) => ({
       modelSelection: id && state.show.models?.some((m) => m.id === id) ? id : null,
       selection: [],
+      trussSelection: null,
       programmer: {},
       fixtureProgrammer: state.fixtureProgrammer,
     })),
 
+  setTrussSelection: (id) =>
+    set((state) => ({
+      trussSelection: id && state.show.stage.trusses.some((truss) => truss.id === id) ? id : null,
+      selection: [],
+      modelSelection: null,
+      programmer: {},
+      fixtureProgrammer: {},
+    })),
+
   selectByMode: (mode) => {
     const ids = get().show.patch.map((f) => f.id);
+    let selection: string[];
     if (mode === 'all') {
-      set({ selection: ids, modelSelection: null });
-      return;
-    }
-    const middle = Math.floor(ids.length / 2);
-    const selection = ids.filter((_, i) => {
+      selection = ids;
+    } else {
+      const middle = Math.floor(ids.length / 2);
+      selection = ids.filter((_, i) => {
       switch (mode) {
         case 'odd':
           return i % 2 === 0;
@@ -151,8 +194,20 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
         case 'single':
           return false;
       }
+      });
+    }
+    set((state) => {
+      const activeCue = state.show.cues.find((cue) => cue.id === state.activeCueId);
+      const states: Record<string, FixtureStatePatch> = {};
+      for (const id of selection) {
+        states[id] = { ...(activeCue?.states[id] ?? {}) };
+      }
+      return {
+        selection,
+        modelSelection: null,
+        programmer: commonFixtureState(selection, states),
+      };
     });
-    set({ selection, modelSelection: null });
   },
 
   setProgrammer: (patch) =>
@@ -225,10 +280,64 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   setActiveCue: (activeCueId) =>
     set((state) => {
       const activeCue = state.show.cues.find((cue) => cue.id === activeCueId);
-      const programmer = state.selection.length === 1
-        ? { ...(activeCue?.states[state.selection[0]!] ?? {}) }
-        : {};
+      const states: Record<string, FixtureStatePatch> = {};
+      for (const id of state.selection) {
+        states[id] = { ...(activeCue?.states[id] ?? {}) };
+      }
+      const programmer = commonFixtureState(state.selection, states);
       return { activeCueId, programmer, fixtureProgrammer: {} };
+    }),
+
+  goToCue: (index) =>
+    set((state) => {
+      const cue = state.show.cues[Math.max(0, Math.min(state.show.cues.length - 1, index))];
+      if (!cue) return {};
+      const states: Record<string, FixtureStatePatch> = {};
+      for (const id of state.selection) {
+        states[id] = { ...(cue.states[id] ?? {}) };
+      }
+      return {
+        activeCueId: cue.id,
+        programmer: commonFixtureState(state.selection, states),
+        fixtureProgrammer: {},
+      };
+    }),
+
+  nextCue: () =>
+    set((state) => {
+      if (state.show.cues.length === 0) return {};
+      const current = state.show.cues.findIndex((cue) => cue.id === state.activeCueId);
+      const nextIndex = current < 0 ? 0 : Math.min(state.show.cues.length - 1, current + 1);
+      const cue = state.show.cues[nextIndex];
+      if (!cue) return {};
+      const activeCue = cue;
+      const states: Record<string, FixtureStatePatch> = {};
+      for (const id of state.selection) {
+        states[id] = { ...(activeCue.states[id] ?? {}) };
+      }
+      return {
+        activeCueId: activeCue.id,
+        programmer: commonFixtureState(state.selection, states),
+        fixtureProgrammer: {},
+      };
+    }),
+
+  previousCue: () =>
+    set((state) => {
+      if (state.show.cues.length === 0) return {};
+      const current = state.show.cues.findIndex((cue) => cue.id === state.activeCueId);
+      const previousIndex = Math.max(0, current < 0 ? 0 : current - 1);
+      const cue = state.show.cues[previousIndex];
+      if (!cue) return {};
+      const states: Record<string, FixtureStatePatch> = {};
+      for (const id of state.selection) {
+        states[id] = { ...(cue.states[id] ?? {}) };
+      }
+      return {
+        activeCueId: cue.id,
+        programmer: commonFixtureState(state.selection, states),
+        fixtureProgrammer: {},
+      };
     }),
 
   setAtmosphere: (patch) =>
@@ -244,9 +353,30 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     })),
 
   addTruss: (truss) =>
-    set((state) => commitShow(state, {
+    set((state) => ({
+      ...commitShow(state, {
       ...state.show,
       stage: { ...state.show.stage, trusses: [...state.show.stage.trusses, truss] },
+      }),
+      trussSelection: truss.id,
+      stageRevision: state.stageRevision + 1,
+      selection: [],
+      modelSelection: null,
+      programmer: {},
+    })),
+
+  updateTruss: (id, patch) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        stage: {
+          ...state.show.stage,
+          trusses: state.show.stage.trusses.map((truss) =>
+            truss.id === id ? { ...truss, ...patch } : truss,
+          ),
+        },
+      }),
+      stageRevision: state.stageRevision + 1,
     })),
 
   removeTruss: (id) =>
@@ -262,12 +392,23 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       selection: state.selection.filter(
         (sel) => state.show.patch.find((f) => f.id === sel)?.trussId !== id,
       ),
+      trussSelection: state.trussSelection === id ? null : state.trussSelection,
+      stageRevision: state.stageRevision + 1,
     })),
 
   addFixture: (entry) =>
     set((state) => ({
       ...commitShow(state, { ...state.show, patch: [...state.show.patch, entry] }),
       selection: [entry.id],
+    })),
+
+  addFixtureDefinition: (id, definition) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      fixtureDefinitions: {
+        ...state.show.fixtureDefinitions,
+        [id]: definition,
+      },
     })),
 
   removeFixture: (id) =>
@@ -381,8 +522,10 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set({
       show,
       history: { past: [], future: [] },
+      stageRevision: 0,
       selection: [],
       modelSelection: null,
+      trussSelection: null,
       activeCueId: null,
       programmer: {},
       fixtureProgrammer: {},
@@ -393,8 +536,10 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set({
       show: cloneShow(createDefaultShow()),
       history: { past: [], future: [] },
+      stageRevision: 0,
       selection: ['fix-01'],
       modelSelection: null,
+      trussSelection: null,
       activeCueId: 'cue-1',
       programmer: {},
       fixtureProgrammer: {},
@@ -409,6 +554,8 @@ export function createPatchEntry(options: {
   offsetX: number;
   offsetZ?: number;
   mount?: FixtureMount;
+  fixtureModeId?: string;
+  label?: string;
   existing: PatchEntry[];
 }): PatchEntry {
   const { definitionId, trussId, offsetX, offsetZ, mount = 'down', existing } = options;
@@ -421,6 +568,8 @@ export function createPatchEntry(options: {
     universe: 1,
     dmxAddress: nextDmxAddress(existing),
     mount,
+    ...(options.fixtureModeId ? { fixtureModeId: options.fixtureModeId } : {}),
+    ...(options.label ? { label: options.label } : {}),
     label: definitionId.toUpperCase(),
   };
 }

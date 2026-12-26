@@ -45,23 +45,13 @@ export function SequencerBridge({
   if (!controllerRef.current) {
     controllerRef.current = {
       goToCue: (index) => {
-        const cues = useConsoleStore.getState().show.cues;
-        const cue = cues[Math.max(0, Math.min(cues.length - 1, index))];
-        if (cue) useConsoleStore.getState().setActiveCue(cue.id);
+        useConsoleStore.getState().goToCue(index);
       },
       nextCue: () => {
-        const state = useConsoleStore.getState();
-        const cues = state.show.cues;
-        if (cues.length === 0) return;
-        const current = cues.findIndex((c) => c.id === state.activeCueId);
-        state.setActiveCue(cues[Math.min(cues.length - 1, current + 1)]!.id);
+        useConsoleStore.getState().nextCue();
       },
       previousCue: () => {
-        const state = useConsoleStore.getState();
-        const cues = state.show.cues;
-        if (cues.length === 0) return;
-        const current = cues.findIndex((c) => c.id === state.activeCueId);
-        state.setActiveCue(cues[Math.max(0, (current === -1 ? 0 : current) - 1)]!.id);
+        useConsoleStore.getState().previousCue();
       },
       recordCue: (name) => {
         const state = useConsoleStore.getState();

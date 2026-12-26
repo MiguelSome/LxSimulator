@@ -34,6 +34,7 @@ function chordRing(profile: Truss['profile']): THREE.Vector3[] {
 function buildTruss(truss: Truss): { group: THREE.Group; snapMesh: THREE.InstancedMesh } {
   const group = new THREE.Group();
   group.name = truss.id;
+  group.userData.trussId = truss.id;
   group.position.set(...truss.position);
   group.rotation.set(degToRad(truss.rotation[0]), degToRad(truss.rotation[1]), degToRad(truss.rotation[2]));
 

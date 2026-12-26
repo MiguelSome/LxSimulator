@@ -74,6 +74,10 @@ export class DmxBuffer {
       const state = states[entry.id];
       const definition = show.fixtureDefinitions[entry.definitionId];
       if (!state || !definition) continue;
+      const selectedMode = entry.fixtureModeId
+        ? definition.modes?.find((mode) => mode.id === entry.fixtureModeId)
+        : definition.modes?.find((mode) => mode.id === definition.selectedModeId);
+      if (selectedMode && selectedMode.dmxFootprint === 0) continue;
       const buffer = this.getUniverse(entry.universe);
       const start = entry.dmxAddress - 1;
       if (start < 0 || start + DMX_CHANNELS_PER_FIXTURE > DMX_UNIVERSE_SIZE) continue;

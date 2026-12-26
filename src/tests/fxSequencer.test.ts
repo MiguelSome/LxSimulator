@@ -4,6 +4,7 @@ import { DEFAULT_FIXTURE_STATE, type FxDefinition } from '../core/types';
 import { evaluateWaveform, FxEngine } from '../sequencer/fxEngine';
 import { CueSequencer } from '../sequencer/sequencer';
 import { createDefaultShow } from '../core/serialization';
+import { buildStage } from '../engine3d/stageBuilder';
 
 describe('FX Engine', () => {
   it('evalúa las cuatro ondas en los puntos cardinales', () => {
@@ -85,6 +86,62 @@ describe('Secuenciador de cues', () => {
       dimmer: 0.25,
       color: '#00FF88',
     });
+  });
+
+  it('aplica una edición común a todos los focos seleccionados', () => {
+    useConsoleStore.getState().resetShow();
+    const store = useConsoleStore.getState();
+    store.setSelection(['fix-01', 'fix-02']);
+    store.setProgrammer({ dimmer: 0.35, color: '#FFFF00' });
+
+    const state = useConsoleStore.getState();
+    const cue = state.show.cues.find((item) => item.id === state.activeCueId);
+    expect(cue?.states['fix-01']).toMatchObject({ dimmer: 0.35, color: '#FFFF00' });
+    expect(cue?.states['fix-02']).toMatchObject({ dimmer: 0.35, color: '#FFFF00' });
+  });
+
+  it('avanza a la siguiente cue desde el método Go', () => {
+    useConsoleStore.getState().resetShow();
+    useConsoleStore.getState().setActiveCue('cue-1');
+    useConsoleStore.getState().nextCue();
+    expect(useConsoleStore.getState().activeCueId).toBe('cue-2');
+  });
+
+  it('selecciona y modifica un truss por su ID', () => {
+    useConsoleStore.getState().resetShow();
+    const revisionBefore = useConsoleStore.getState().stageRevision;
+    const truss = useConsoleStore.getState().show.stage.trusses[0]!;
+    useConsoleStore.getState().setTrussSelection(truss.id);
+    expect(useConsoleStore.getState().trussSelection).toBe(truss.id);
+    useConsoleStore.getState().updateTruss(truss.id, {
+      position: [2, 7.5, -1],
+      length: 13,
+    });
+    const updated = useConsoleStore.getState().show.stage.trusses[0]!;
+    expect(updated.position).toEqual([2, 7.5, -1]);
+    expect(updated.length).toBe(13);
+    expect(useConsoleStore.getState().stageRevision).toBe(revisionBefore + 1);
+
+    const assembly = buildStage(useConsoleStore.getState().show);
+    const trussRoot = assembly.group.getObjectByName(truss.id);
+    expect(trussRoot?.position.toArray()).toEqual([2, 7.5, -1]);
+    assembly.dispose();
+  });
+
+  it('selecciona todos los focos mediante el preset All', () => {
+    useConsoleStore.getState().resetShow();
+    useConsoleStore.getState().selectByMode('all');
+    const state = useConsoleStore.getState();
+    expect(state.selection).toEqual(state.show.patch.map((entry) => entry.id));
+  });
+
+  it('muestra solo los atributos comunes al seleccionar varios focos', () => {
+    useConsoleStore.getState().resetShow();
+    const store = useConsoleStore.getState();
+    store.setSelection(['fix-01']);
+    store.setProgrammer({ dimmer: 0.2 });
+    store.setSelection(['fix-01', 'fix-02']);
+    expect(useConsoleStore.getState().programmer.dimmer).toBeUndefined();
   });
 
   it('guarda automáticamente las ediciones en la cue activa y las restaura al volver', () => {

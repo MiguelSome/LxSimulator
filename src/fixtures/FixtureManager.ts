@@ -60,6 +60,22 @@ function beamOptionsFor(definition: FixtureDefinition): {
       return { fresnelPower: 1.1, softness: 0.8, gain: 0.85 };
     case 'moving-head-spot':
       return { fresnelPower: 2.2, softness: 0.55, gain: 1.1 };
+    case 'moving-head-hybrid':
+      return { fresnelPower: 2.0, softness: 0.55, gain: 1.25 };
+    case 'par':
+    case 'fresnel':
+    case 'cyc':
+      return { fresnelPower: 1.2, softness: 0.95, gain: 0.75 };
+    case 'pixel-bar':
+      return { fresnelPower: 1.1, softness: 0.75, gain: 0.9 };
+    case 'strobe':
+    case 'blinder':
+      return { fresnelPower: 1.0, softness: 0.95, gain: 1.4 };
+    case 'followspot':
+    case 'theatre':
+      return { fresnelPower: 1.8, softness: 0.7, gain: 1.0 };
+    case 'effect':
+      return { fresnelPower: 1.0, softness: 0.9, gain: 0.5 };
     case 'moving-head-beam':
     default:
       return { fresnelPower: 2.8, softness: 0.35, gain: 1.55 };
@@ -141,6 +157,7 @@ export class FixtureManager {
   private createRuntime(entry: PatchEntry, definition: FixtureDefinition): FixtureRuntime {
     const root = new THREE.Group();
     root.name = entry.id;
+    root.userData.fixtureId = entry.id;
     const yoke = new THREE.Group();
     yoke.name = 'yoke';
     const head = new THREE.Group();
@@ -224,7 +241,10 @@ export class FixtureManager {
       const strobe = current.strobe > 0
         ? (Math.sin(elapsedTime * current.strobe * Math.PI * 2) > 0 ? 1 : 0.02)
         : 1;
-      const intensity = clamp(current.dimmer, 0, 1) * strobe;
+      const shutter = clamp(current.shutter ?? 1, 0, 1);
+      const iris = clamp(current.iris ?? 1, 0.05, 1);
+      const frost = clamp(current.frost ?? 0, 0, 1);
+      const intensity = clamp(current.dimmer, 0, 1) * strobe * shutter;
 
       runtime.emitter.getWorldPosition(_origin);
       runtime.head.getWorldQuaternion(_quaternion);
@@ -241,13 +261,21 @@ export class FixtureManager {
         Math.tan(THREE.MathUtils.degToRad(clamp(current.zoom, 1, 120)) / 2) * runtime.beamLength,
         0.05,
         6,
-      );
+      ) * iris * (1 + frost * 0.55);
+
+      const goboRotation = THREE.MathUtils.degToRad((current.goboRotation ?? 0) * elapsedTime * 36);
+      runtime.beamMesh.rotation.y = goboRotation;
+      runtime.beamMesh.visible = (current.gobo ?? 0) >= 0;
+      if ((current.prism ?? 0) > 0) {
+        runtime.beamMesh.scale.set(spread * 1.08, runtime.beamLength, spread);
+      }
 
       const beam = runtime.beamMaterial.uniforms;
       (beam.uColor!.value as THREE.Color).copy(runtime.currentColor);
       beam.uIntensity!.value = intensity;
       beam.uHaze!.value = this.hazeDensity;
       beam.uFogDensity!.value = fogDensity;
+      beam.uSoftness!.value = clamp(0.35 + frost * 0.65, 0, 1);
       runtime.beamMaterial.userData.zoom = current.zoom;
       runtime.beamMesh.scale.set(spread, runtime.beamLength, spread);
 
