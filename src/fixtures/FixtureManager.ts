@@ -85,13 +85,8 @@ export class FixtureManager {
     this.removeFrameCallback = viewport.addFrameCallback((dt, elapsed) => this.update(dt, elapsed));
   }
 
-  /** Sincroniza altas/bajas, anclajes y estados objetivo sin tocar el bucle de render. */
-  sync(
-    show: ShowFile,
-    selection: readonly string[],
-    targetStates: Record<string, FixtureState>,
-    ringsVisible: boolean,
-  ): void {
+  /** Sincroniza altas/bajas, anclajes y atmósfera (solo cuando cambia el show). */
+  sync(show: ShowFile, selection: readonly string[], ringsVisible: boolean): void {
     this.hazeDensity = show.atmosphere?.hazeDensity ?? 0.35;
     const activeIds = new Set(show.patch.map((entry) => entry.id));
 
@@ -120,9 +115,21 @@ export class FixtureManager {
       }
 
       this.updateAnchor(runtime, entry, show);
-      runtime.target = targetStates[entry.id] ?? resolveFixtureState({});
-      runtime.targetColorHex = runtime.target.color.toUpperCase();
       runtime.selectionRing.visible = ringsVisible && selected.has(entry.id);
+    }
+  }
+
+  /** Actualiza únicamente los valores objetivo del frame (sin difusión ni allocate). */
+  setTargets(
+    targetStates: Record<string, FixtureState>,
+    selection: readonly string[],
+    ringsVisible: boolean,
+  ): void {
+    const selected = new Set(selection);
+    for (const [id, runtime] of this.runtimes) {
+      runtime.target = targetStates[id] ?? resolveFixtureState({});
+      runtime.targetColorHex = runtime.target.color.toUpperCase();
+      runtime.selectionRing.visible = ringsVisible && selected.has(id);
     }
   }
 
@@ -254,6 +261,10 @@ export class FixtureManager {
         pool.uIntensity!.value = intensity;
       }
     }
+  }
+
+  getFixtureRoot(id: string): THREE.Object3D | null {
+    return this.runtimes.get(id)?.root ?? null;
   }
 
   dispose(): void {

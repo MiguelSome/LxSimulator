@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { CameraPreset, ShowFile } from '../core/types';
 import { CameraRig } from './cameraRig';
 import { buildStage, type StageAssembly } from './stageBuilder';
@@ -28,6 +29,9 @@ export class LxViewport {
   private readonly fog = new THREE.FogExp2(FOG_COLOR, 0.02);
   private stageAssembly: StageAssembly | null = null;
   private stageSignature = '';
+  private gizmo: TransformControls | null = null;
+  private gizmoTarget: THREE.Object3D | null = null;
+  private onGizmoMove: ((position: THREE.Vector3) => void) | null = null;
   private rafId = 0;
   private lastTimestamp = 0;
   private elapsedTime = 0;
@@ -98,6 +102,43 @@ export class LxViewport {
     this.cameraRig.setPreset(preset, stage);
   }
 
+  /** Gizmo de traslación para el foco seleccionado en modo Construcción. */
+  setGizmoTarget(
+    target: THREE.Object3D | null,
+    onMove?: (position: THREE.Vector3) => void,
+  ): void {
+    this.onGizmoMove = onMove ?? null;
+    if (!target) {
+      if (this.gizmo) {
+        this.gizmo.detach();
+        this.gizmo.dispose();
+        this.scene.remove(this.gizmo.getHelper());
+        this.gizmo = null;
+      }
+      this.gizmoTarget = null;
+      this.cameraRig.controls.enabled = true;
+      return;
+    }
+    if (!this.gizmo) {
+      this.gizmo = new TransformControls(this.cameraRig.camera, this.renderer.domElement);
+      this.gizmo.setMode('translate');
+      this.gizmo.setSize(0.75);
+      this.scene.add(this.gizmo.getHelper());
+      this.gizmo.addEventListener('dragging-changed', (event) => {
+        this.cameraRig.controls.enabled = !Boolean(event.value);
+      });
+      this.gizmo.addEventListener('objectChange', () => {
+        if (this.gizmoTarget && this.onGizmoMove) {
+          this.onGizmoMove(this.gizmoTarget.position);
+        }
+      });
+    }
+    if (this.gizmoTarget !== target) {
+      this.gizmoTarget = target;
+      this.gizmo.attach(target);
+    }
+  }
+
   /** Sincroniza escenario, atmósfera y ayudas visuales sin recrear lo que no cambió. */
   syncStage(show: ShowFile, helpers: ViewportHelperOptions): void {
     const signature = JSON.stringify(show.stage);
@@ -129,6 +170,7 @@ export class LxViewport {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.frameCallbacks.clear();
+    this.setGizmoTarget(null);
     this.stageAssembly?.dispose();
     this.stageAssembly = null;
     this.cameraRig.dispose();

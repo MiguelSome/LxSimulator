@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react';
+import type { Object3D, Vector3 } from 'three';
 import { useConsoleStore } from '../core/store';
 import { LxViewport } from './LxViewport';
 
 interface Viewport3DProps {
   onViewportReady?: (viewport: LxViewport | null) => void;
+  gizmoTarget?: Object3D | null;
+  onGizmoMove?: (position: Vector3) => void;
 }
 
 /** Puente entre el estado objetivo (Zustand) y el bucle 3D imperativo. */
-export function Viewport3D({ onViewportReady }: Viewport3DProps) {
+export function Viewport3D({ onViewportReady, gizmoTarget = null, onGizmoMove }: Viewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<LxViewport | null>(null);
   const readyCallbackRef = useRef(onViewportReady);
@@ -45,6 +48,10 @@ export function Viewport3D({ onViewportReady }: Viewport3DProps) {
   useEffect(() => {
     viewportRef.current?.setCameraPreset(cameraPreset, useConsoleStore.getState().show.stage);
   }, [cameraPreset]);
+
+  useEffect(() => {
+    viewportRef.current?.setGizmoTarget(gizmoTarget, onGizmoMove);
+  }, [gizmoTarget, onGizmoMove]);
 
   return <div ref={containerRef} className="absolute inset-0" />;
 }

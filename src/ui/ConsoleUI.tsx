@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Vector3 } from 'three';
+import { serializeShowFile } from '../core/serialization';
+import { useConsoleStore } from '../core/store';
+import type { CameraPreset } from '../core/types';
+import { Viewport3D } from '../engine3d/Viewport3D';
+import { worldToPatchOffsets } from '../engine3d/coordinates';
+import type { LxViewport } from '../engine3d/LxViewport';
+import { SequencerBridge, useConsoleController } from '../sequencer/SequencerBridge';
+import { BuildPanel } from './panels/BuildPanel';
+import { CueList } from './panels/CueList';
+import { ProgrammerPanel } from './panels/ProgrammerPanel';
+import { ShowPanel } from './panels/ShowPanel';
+import { useKeyboardShortcuts } from './useKeyboardShortcuts';
+
+const CAMERA_BUTTONS: Array<{ preset: CameraPreset; key: string; label: string }> = [
+  { preset: 'foh', key: '1', label: 'FOH' },
+  { preset: 'top', key: '2', label: 'Planta' },
+  { preset: 'side', key: '3', label: 'Lateral' },
+  { preset: 'stage', key: '4', label: 'Escenario' },
+];
+
+function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxViewport | null) => void }) {
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const mode = useConsoleStore((s) => s.mode);
+  const setMode = useConsoleStore((s) => s.setMode);
+  const show = useConsoleStore((s) => s.show);
+  const history = useConsoleStore((s) => s.history);
+  const undo = useConsoleStore((s) => s.undo);
+  const redo = useConsoleStore((s) => s.redo);
+  const loadShow = useConsoleStore((s) => s.loadShow);
+  const resetShow = useConsoleStore((s) => s.resetShow);
+  const cameraPreset = useConsoleStore((s) => s.cameraPreset);
+  const setCameraPreset = useConsoleStore((s) => s.setCameraPreset);
+  const showGrid = useConsoleStore((s) => s.showGrid);
+  const showAxes = useConsoleStore((s) => s.showAxes);
+  const showSelectionRings = useConsoleStore((s) => s.showSelectionRings);
+  const toggleViewportOption = useConsoleStore((s) => s.toggleViewportOption);
+  const activeCueId = useConsoleStore((s) => s.activeCueId);
+  const selection = useConsoleStore((s) => s.selection);
+  const controller = useConsoleController();
+
+  useEffect(() => {
+    setLeftOpen(mode === 'build');
+  }, [mode]);
+
+  const exportShow = useCallback(() => {
+    const blob = new Blob([serializeShowFile(useConsoleStore.getState().show)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'lx-simulator-show.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
+  useKeyboardShortcuts(exportShow);
+
+  const selectedId = mode === 'build' && selection.length === 1 ? selection[0] : undefined;
+  const gizmoTarget = selectedId ? controller.getFixtureRoot(selectedId) : null;
+  const onGizmoMove = useCallback((position: Vector3) => {
+    const id = useConsoleStore.getState().selection[0];
+    const state = useConsoleStore.getState();
+    const entry = state.show.patch.find((item) => item.id === id);
+    if (!entry) return;
+    const offsets = worldToPatchOffsets(position, entry, state.show.stage.trusses);
+    state.updatePatchEntry(entry.id, offsets);
+  }, []);
+
+  const activeCue = show.cues.find((cue) => cue.id === activeCueId);
+
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#0B0D10] text-slate-200">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-slate-800 bg-[#14171D] px-3">
+        <div className="mr-2 text-xs font-bold tracking-[0.22em] text-sky-400">LX SIMULATOR</div>
+
+        <div className="flex rounded border border-slate-700 bg-[#0B0D10] p-0.5">
+          {(['build', 'show'] as const).map((item) => (
+            <button
+              key={item}
+              onClick={() => setMode(item)}
+              className={`rounded px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition ${
+                mode === item ? 'bg-sky-500/20 text-sky-300' : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              {item === 'build' ? 'Construcción' : 'Show'}
+            </button>
+          ))}
+          <span className="self-center px-1 font-mono text-[9px] text-slate-600">B</span>
+        </div>
+
+        <div className="h-5 w-px bg-slate-800" />
+
+        <button onClick={() => undo()} disabled={history.past.length === 0} className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 disabled:opacity-30" title="Undo (Ctrl+Z)">↶</button>
+        <button onClick={() => redo()} disabled={history.future.length === 0} className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 disabled:opacity-30" title="Redo (Ctrl+Shift+Z)">↷</button>
+
+        <div className="h-5 w-px bg-slate-800" />
+
+        <button onClick={exportShow} className="rounded border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-300 hover:border-sky-500/60">Guardar JSON</button>
+        <button onClick={() => fileInputRef.current?.click()} className="rounded border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-300 hover:border-sky-500/60">Cargar JSON</button>
+        <button onClick={() => { resetShow(); setError(null); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-500 hover:text-slate-200">Reset</button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+              loadShow(await file.text());
+              setError(null);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Error al cargar el archivo');
+            }
+            e.target.value = '';
+          }}
+        />
+
+        <div className="ml-auto flex items-center gap-1">
+          {CAMERA_BUTTONS.map((item) => (
+            <button
+              key={item.preset}
+              onClick={() => setCameraPreset(item.preset)}
+              className={`rounded px-2 py-1 text-[10px] transition ${
+                cameraPreset === item.preset
+                  ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              }`}
+            >
+              <span className="mr-1 font-mono opacity-60">{item.key}</span>{item.label}
+            </button>
+          ))}
+          <div className="mx-1 h-5 w-px bg-slate-800" />
+          {([
+            ['showGrid', 'Rejilla', showGrid],
+            ['showAxes', 'Ejes', showAxes],
+            ['showSelectionRings', 'Aros', showSelectionRings],
+          ] as const).map(([option, label, enabled]) => (
+            <button
+              key={option}
+              onClick={() => toggleViewportOption(option)}
+              className={`rounded px-2 py-1 text-[10px] transition ${
+                enabled
+                  ? 'bg-slate-700/60 text-slate-100'
+                  : 'text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          <div className="mx-1 h-5 w-px bg-slate-800" />
+          <button onClick={() => setLeftOpen((v) => !v)} className={`rounded px-2 py-1 text-[10px] ${leftOpen ? 'text-sky-300' : 'text-slate-500'} hover:bg-slate-800`} title="Panel izquierdo">◧</button>
+          <button onClick={() => setRightOpen((v) => !v)} className={`rounded px-2 py-1 text-[10px] ${rightOpen ? 'text-sky-300' : 'text-slate-500'} hover:bg-slate-800`} title="Panel derecho">◨</button>
+        </div>
+      </header>
+
+      {error && (
+        <div className="flex shrink-0 items-center justify-between border-b border-rose-800/50 bg-rose-500/10 px-3 py-1 text-[11px] text-rose-300">
+          <span>{error}</span>
+          <button onClick={() => setError(null)}>✕</button>
+        </div>
+      )}
+
+      <div className="relative min-h-0 flex-1">
+        <Viewport3D onViewportReady={onViewportReady} gizmoTarget={gizmoTarget} onGizmoMove={onGizmoMove} />
+
+        {leftOpen && (
+          <aside className="absolute bottom-0 left-0 top-0 z-10 w-64 border-r border-slate-800 bg-[#14171D]/95 backdrop-blur">
+            {mode === 'build' ? <BuildPanel /> : <ShowPanel />}
+          </aside>
+        )}
+        {rightOpen && (
+          <aside className="absolute bottom-0 right-0 top-0 z-10 w-60 border-l border-slate-800 bg-[#14171D]/95 backdrop-blur">
+            <ProgrammerPanel />
+          </aside>
+        )}
+
+        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded border border-slate-800 bg-[#0B0D10]/80 px-3 py-1 font-mono text-[10px] text-slate-400 backdrop-blur">
+          Cue activo: <span className="text-amber-300">{activeCue ? `${activeCue.number} · ${activeCue.name}` : '—'}</span>
+          <span className="mx-2 text-slate-700">|</span>
+          {show.patch.length} focos · {show.stage.trusses.length} trusses
+          <span className="mx-2 text-slate-700">|</span>
+          G/espacio Go · L Locate · C Clear · R Record · 1-4 Vistas
+        </div>
+      </div>
+
+      <footer className="h-14 shrink-0">
+        <CueList />
+      </footer>
+    </div>
+  );
+}
+
+export function ConsoleUI() {
+  const [viewport, setViewport] = useState<LxViewport | null>(null);
+  return (
+    <SequencerBridge viewport={viewport}>
+      <ConsoleContent onViewportReady={setViewport} />
+    </SequencerBridge>
+  );
+}

@@ -52,6 +52,38 @@ export function resolveFixtureAnchor(
   };
 }
 
+/** Inversa de resolveFixtureAnchor: convierte la posición mundial del clamp a offsets del patch. */
+export function worldToPatchOffsets(
+  world: THREE.Vector3,
+  entry: PatchEntry,
+  trusses: readonly Truss[],
+): { offsetX: number; offsetY: number; offsetZ: number } {
+  const mountUp = entry.mount === 'up';
+  const baseVertical = mountUp ? TRUSS_RADIUS + CLAMP_DROP : -(TRUSS_RADIUS + CLAMP_DROP);
+  const local = world.clone();
+
+  if (entry.trussId) {
+    const truss = trusses.find((t) => t.id === entry.trussId);
+    if (truss) {
+      local.sub(new THREE.Vector3(...truss.position));
+      const inverse = new THREE.Euler(
+        degToRad(truss.rotation[0]),
+        degToRad(truss.rotation[1]),
+        degToRad(truss.rotation[2]),
+        'XYZ',
+      );
+      local.applyEuler(new THREE.Euler(-inverse.x, -inverse.y, -inverse.z, 'ZYX'));
+    }
+  } else {
+    local.y -= 0.3;
+  }
+  return {
+    offsetX: local.x,
+    offsetY: local.y - baseVertical,
+    offsetZ: local.z,
+  };
+}
+
 /** Puntos de enganche (snap points) a lo largo del tramo, en coordenadas locales del truss. */
 export function trussSnapPoints(length: number, step = 0.5): Vec3[] {
   const points: Vec3[] = [];

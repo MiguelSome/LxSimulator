@@ -3,16 +3,24 @@ import { cloneShow, createDefaultShow, parseShowFile } from './serialization';
 import {
   type CameraPreset,
   type ConsoleMode,
+  type Cue,
   type FixtureMount,
   type FixtureStatePatch,
+  type FxDefinition,
   type PatchEntry,
   type SelectionMode,
   type ShowFile,
   type Truss,
 } from './types';
 
+export interface ShowHistory {
+  past: ShowFile[];
+  future: ShowFile[];
+}
+
 export interface ConsoleState {
   show: ShowFile;
+  history: ShowHistory;
   mode: ConsoleMode;
   selection: string[];
   /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
@@ -38,8 +46,29 @@ export interface ConsoleState {
   removeFixture: (id: string) => void;
   updatePatchEntry: (id: string, patch: Partial<PatchEntry>) => void;
 
+  addCue: (cue: Cue) => void;
+  deleteCue: (id: string) => void;
+  updateCue: (id: string, patch: Partial<Cue>) => void;
+  addFx: (fx: FxDefinition) => void;
+  updateFx: (id: string, patch: Partial<FxDefinition>) => void;
+  removeFx: (id: string) => void;
+  undo: () => void;
+  redo: () => void;
+
   loadShow: (json: string) => void;
   resetShow: () => void;
+}
+
+const HISTORY_LIMIT = 50;
+
+function commitShow(state: ConsoleState, show: ShowFile): Pick<ConsoleState, 'show' | 'history'> {
+  return {
+    show,
+    history: {
+      past: [...state.history.past, cloneShow(state.show)].slice(-HISTORY_LIMIT),
+      future: [],
+    },
+  };
 }
 
 function nextId(prefix: string, existing: string[]): string {
@@ -54,6 +83,7 @@ function nextDmxAddress(patch: PatchEntry[]): number {
 
 export const useConsoleStore = create<ConsoleState>((set, get) => ({
   show: createDefaultShow(),
+  history: { past: [], future: [] },
   mode: 'build',
   selection: ['fix-01'],
   programmer: {},
@@ -69,8 +99,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
 
   setSelection: (ids) => {
     const valid = new Set(get().show.patch.map((f) => f.id));
-    const selection = ids.filter((id) => valid.has(id));
-    set({ selection, programmer: {} });
+    set({ selection: ids.filter((id) => valid.has(id)), programmer: {} });
   },
 
   selectByMode: (mode) => {
@@ -113,23 +142,21 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     })),
 
   addTruss: (truss) =>
-    set((state) => ({
-      show: {
-        ...state.show,
-        stage: { ...state.show.stage, trusses: [...state.show.stage.trusses, truss] },
-      },
+    set((state) => commitShow(state, {
+      ...state.show,
+      stage: { ...state.show.stage, trusses: [...state.show.stage.trusses, truss] },
     })),
 
   removeTruss: (id) =>
     set((state) => ({
-      show: {
+      ...commitShow(state, {
         ...state.show,
         stage: {
           ...state.show.stage,
           trusses: state.show.stage.trusses.filter((t) => t.id !== id),
         },
         patch: state.show.patch.filter((f) => f.trussId !== id),
-      },
+      }),
       selection: state.selection.filter(
         (sel) => state.show.patch.find((f) => f.id === sel)?.trussId !== id,
       ),
@@ -137,28 +164,95 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
 
   addFixture: (entry) =>
     set((state) => ({
-      show: { ...state.show, patch: [...state.show.patch, entry] },
+      ...commitShow(state, { ...state.show, patch: [...state.show.patch, entry] }),
       selection: [entry.id],
     })),
 
   removeFixture: (id) =>
     set((state) => ({
-      show: { ...state.show, patch: state.show.patch.filter((f) => f.id !== id) },
+      ...commitShow(state, {
+        ...state.show,
+        patch: state.show.patch.filter((f) => f.id !== id),
+      }),
       selection: state.selection.filter((sel) => sel !== id),
     })),
 
   updatePatchEntry: (id, patch) =>
-    set((state) => ({
-      show: {
-        ...state.show,
-        patch: state.show.patch.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)),
-      },
+    set((state) => commitShow(state, {
+      ...state.show,
+      patch: state.show.patch.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)),
     })),
+
+  addCue: (cue) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      cues: [...state.show.cues, cue],
+    })),
+
+  deleteCue: (id) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        cues: state.show.cues.filter((c) => c.id !== id),
+      }),
+      activeCueId: state.activeCueId === id ? null : state.activeCueId,
+    })),
+
+  updateCue: (id, patch) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      cues: state.show.cues.map((cue) => (cue.id === id ? { ...cue, ...patch } : cue)),
+    })),
+
+  addFx: (fx) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      fx: [...(state.show.fx ?? []), fx],
+    })),
+
+  updateFx: (id, patch) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      fx: (state.show.fx ?? []).map((fx) => (fx.id === id ? { ...fx, ...patch } : fx)),
+    })),
+
+  removeFx: (id) =>
+    set((state) => commitShow(state, {
+      ...state.show,
+      fx: (state.show.fx ?? []).filter((fx) => fx.id !== id),
+    })),
+
+  undo: () =>
+    set((state) => {
+      const previous = state.history.past.at(-1);
+      if (!previous) return {};
+      return {
+        show: previous,
+        history: {
+          past: state.history.past.slice(0, -1),
+          future: [cloneShow(state.show), ...state.history.future].slice(0, HISTORY_LIMIT),
+        },
+      };
+    }),
+
+  redo: () =>
+    set((state) => {
+      const next = state.history.future[0];
+      if (!next) return {};
+      return {
+        show: next,
+        history: {
+          past: [...state.history.past, cloneShow(state.show)].slice(-HISTORY_LIMIT),
+          future: state.history.future.slice(1),
+        },
+      };
+    }),
 
   loadShow: (json) => {
     const show = parseShowFile(json);
     set({
       show,
+      history: { past: [], future: [] },
       selection: [],
       activeCueId: null,
       programmer: {},
@@ -168,6 +262,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   resetShow: () =>
     set({
       show: cloneShow(createDefaultShow()),
+      history: { past: [], future: [] },
       selection: ['fix-01'],
       activeCueId: 'cue-1',
       programmer: {},

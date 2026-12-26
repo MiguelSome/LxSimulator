@@ -1,0 +1,127 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { Object3D } from 'three';
+import { useConsoleStore, type ConsoleState } from '../core/store';
+import { DEFAULT_FIXTURE_STATE, type FixtureState } from '../core/types';
+import type { LxViewport } from '../engine3d/LxViewport';
+import { FixtureManager } from '../fixtures/FixtureManager';
+import { CueSequencer } from './sequencer';
+
+export interface ConsoleController {
+  goToCue: (index: number) => void;
+  nextCue: () => void;
+  previousCue: () => void;
+  recordCue: (name?: string) => void;
+  clear: () => void;
+  locate: () => void;
+  getSnapshot: () => Record<string, FixtureState>;
+  getFixtureRoot: (id: string) => Object3D | null;
+}
+
+const ControllerContext = createContext<ConsoleController | null>(null);
+
+export function useConsoleController(): ConsoleController {
+  const controller = useContext(ControllerContext);
+  if (!controller) throw new Error('useConsoleController debe usarse dentro de SequencerBridge');
+  return controller;
+}
+
+/** Une el reloj del secuenciador, el motor de luminarias y el buffer DMX con la UI. */
+export function SequencerBridge({
+  viewport,
+  children,
+}: {
+  viewport: LxViewport | null;
+  children: ReactNode;
+}) {
+  const [controller, setController] = useState<ConsoleController | null>(null);
+
+  useEffect(() => {
+    if (!viewport) return;
+    const manager = new FixtureManager(viewport);
+    const sequencer = new CueSequencer(useConsoleStore.getState().show);
+
+    const syncFromStore = (state: ConsoleState) => {
+      sequencer.sync(state.show, state.selection, state.programmer, state.activeCueId);
+      manager.sync(state.show, state.selection, state.showSelectionRings);
+    };
+    syncFromStore(useConsoleStore.getState());
+    const unsubscribe = useConsoleStore.subscribe(syncFromStore);
+
+    const removeFrame = viewport.addFrameCallback((deltaTime, elapsedTime) => {
+      const states = sequencer.tick(deltaTime, elapsedTime);
+      const { selection, showSelectionRings } = useConsoleStore.getState();
+      manager.setTargets(states, selection, showSelectionRings);
+    });
+
+    const api: ConsoleController = {
+      goToCue: (index) => {
+        const cues = useConsoleStore.getState().show.cues;
+        const cue = cues[Math.max(0, Math.min(cues.length - 1, index))];
+        if (cue) useConsoleStore.getState().setActiveCue(cue.id);
+      },
+      nextCue: () => {
+        const state = useConsoleStore.getState();
+        const cues = state.show.cues;
+        if (cues.length === 0) return;
+        const current = cues.findIndex((c) => c.id === state.activeCueId);
+        const next = Math.min(cues.length - 1, current + 1);
+        state.setActiveCue(cues[next]!.id);
+      },
+      previousCue: () => {
+        const state = useConsoleStore.getState();
+        const cues = state.show.cues;
+        if (cues.length === 0) return;
+        const current = cues.findIndex((c) => c.id === state.activeCueId);
+        const prev = Math.max(0, (current === -1 ? 0 : current) - 1);
+        state.setActiveCue(cues[prev]!.id);
+      },
+      recordCue: (name) => {
+        const state = useConsoleStore.getState();
+        const snapshot = sequencer.getSnapshot();
+        const number = state.show.cues.reduce((max, cue) => Math.max(max, cue.number), 0) + 1;
+        const cue = {
+          id: `cue-${Date.now()}`,
+          name: name ?? `Cue ${number}`,
+          number,
+          fadeTime: 1,
+          delay: 0,
+          curve: 's-curve' as const,
+          states: snapshot,
+        };
+        state.addCue(cue);
+        state.setActiveCue(cue.id);
+      },
+      clear: () => {
+        const state = useConsoleStore.getState();
+        state.setActiveCue(null);
+        state.setProgrammer({});
+      },
+      locate: () => {
+        const state = useConsoleStore.getState();
+        if (state.selection.length === 0) {
+          state.setSelection(state.show.patch.map((entry) => entry.id));
+        }
+        useConsoleStore.getState().setProgrammer({
+          dimmer: 1,
+          color: '#FFFFFF',
+          pan: 0,
+          tilt: 30,
+          zoom: DEFAULT_FIXTURE_STATE.zoom,
+          strobe: 0,
+        });
+      },
+      getSnapshot: () => sequencer.getSnapshot(),
+      getFixtureRoot: (id) => manager.getFixtureRoot(id),
+    };
+
+    setController(api);
+    return () => {
+      unsubscribe();
+      removeFrame();
+      manager.dispose();
+      setController(null);
+    };
+  }, [viewport]);
+
+  return <ControllerContext.Provider value={controller}>{children}</ControllerContext.Provider>;
+}
