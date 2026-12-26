@@ -41,6 +41,7 @@ export interface ConsoleState {
   setSelection: (ids: string[]) => void;
   selectByMode: (mode: SelectionMode) => void;
   setProgrammer: (patch: FixtureStatePatch) => void;
+  setFixtureProgrammer: (id: string, patch: FixtureStatePatch) => void;
   clearProgrammer: () => void;
   setActiveCue: (cueId: string | null) => void;
   setAtmosphere: (patch: Partial<NonNullable<ShowFile['atmosphere']>>) => void;
@@ -180,6 +181,42 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       return activeCue
         ? { ...commitShow(state, show), programmer, fixtureProgrammer }
         : { programmer, fixtureProgrammer };
+    }),
+
+  setFixtureProgrammer: (id, patch) =>
+    set((state) => {
+      const fixtureProgrammer = {
+        ...state.fixtureProgrammer,
+        [id]: { ...(state.fixtureProgrammer[id] ?? {}), ...patch },
+      };
+      const activeCue = state.show.cues.find((cue) => cue.id === state.activeCueId);
+      if (!activeCue) {
+        return {
+          fixtureProgrammer,
+          programmer: state.selection.includes(id)
+            ? { ...state.programmer, ...patch }
+            : state.programmer,
+        };
+      }
+      const show = {
+        ...state.show,
+        cues: state.show.cues.map((cue) => cue.id === activeCue.id
+          ? {
+              ...cue,
+              states: {
+                ...cue.states,
+                [id]: { ...(cue.states[id] ?? {}), ...patch },
+              },
+            }
+          : cue),
+      };
+      return {
+        ...commitShow(state, show),
+        fixtureProgrammer,
+        programmer: state.selection.includes(id)
+          ? { ...state.programmer, ...patch }
+          : state.programmer,
+      };
     }),
 
   clearProgrammer: () =>

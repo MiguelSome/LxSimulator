@@ -7,7 +7,7 @@ import {
   type PatchEntry,
   type ShowFile,
 } from '../core/types';
-import { resolveFixtureAnchor } from '../engine3d/coordinates';
+import { calculateFixtureAim, resolveFixtureAnchor } from '../engine3d/coordinates';
 import { disposeObject } from '../engine3d/dispose';
 import type { LxViewport } from '../engine3d/LxViewport';
 import { createBeamMaterial, createPoolMaterial, createUnitBeamGeometry } from './beamShader';
@@ -272,6 +272,20 @@ export class FixtureManager {
 
   getFixtureRoot(id: string): THREE.Object3D | null {
     return this.runtimes.get(id)?.root ?? null;
+  }
+
+  aimFixture(id: string, target: THREE.Vector3): { pan: number; tilt: number } | null {
+    const runtime = this.runtimes.get(id);
+    if (!runtime) return null;
+    runtime.emitter.getWorldPosition(_origin);
+    runtime.root.getWorldQuaternion(_quaternion);
+    return calculateFixtureAim(
+      _origin,
+      target,
+      _quaternion,
+      runtime.definition.panRange,
+      runtime.definition.tiltRange,
+    );
   }
 
   dispose(): void {

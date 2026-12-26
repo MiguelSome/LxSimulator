@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { PatchEntry, Truss } from '../core/types';
-import { CLAMP_DROP, resolveFixtureAnchor, TRUSS_RADIUS, trussSnapPoints, worldToPatchOffsets } from '../engine3d/coordinates';
+import { calculateFixtureAim, CLAMP_DROP, resolveFixtureAnchor, TRUSS_RADIUS, trussSnapPoints, worldToPatchOffsets } from '../engine3d/coordinates';
 
 const TRUSSES: Truss[] = [
   { id: 'front', position: [0, 6.5, 4], length: 12, rotation: [0, 0, 0] },
@@ -61,5 +61,28 @@ describe('coordenadas y anclajes 3D', () => {
     expect(points[0]).toEqual([-5.5, -TRUSS_RADIUS, 0]);
     expect(points.at(-1)).toEqual([5.5, TRUSS_RADIUS, 0]);
     expect(THREE.MathUtils.degToRad(90)).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('convierte un punto mundial en pan y tilt para apuntar el emisor', () => {
+    const emitter = new THREE.Vector3(0, 6, 4);
+    const target = new THREE.Vector3(5, 0, 4);
+    const aim = calculateFixtureAim(
+      emitter,
+      target,
+      new THREE.Quaternion(),
+      540,
+      270,
+    );
+    expect(aim.pan).toBe(-90);
+    expect(aim.tilt).toBeGreaterThan(0);
+
+    const leftAim = calculateFixtureAim(
+      emitter,
+      new THREE.Vector3(-5, 0, 4),
+      new THREE.Quaternion(),
+      540,
+      270,
+    );
+    expect(leftAim.pan).toBe(90);
   });
 });

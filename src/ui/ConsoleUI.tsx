@@ -95,6 +95,15 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
     if (id) useConsoleStore.getState().setModelSelection(id);
   }, []);
 
+  const onAimTarget = useCallback((position: Vector3) => {
+    const state = useConsoleStore.getState();
+    if (state.selection.length === 0) return;
+    for (const id of state.selection) {
+      const aim = controller.aimFixture(id, position);
+      if (aim) state.setFixtureProgrammer(id, aim);
+    }
+  }, [controller]);
+
   const activeCue = show.cues.find((cue) => cue.id === activeCueId);
 
   return (
@@ -196,6 +205,7 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
           gizmoTarget={gizmoTarget}
           onGizmoMove={onGizmoMove}
           onModelPick={onModelPick}
+          onAimTarget={onAimTarget}
         />
 
         {leftOpen && (

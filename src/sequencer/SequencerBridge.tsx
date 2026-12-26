@@ -16,6 +16,7 @@ export interface ConsoleController {
   locate: () => void;
   getSnapshot: () => Record<string, FixtureState>;
   getFixtureRoot: (id: string) => Object3D | null;
+  aimFixture: (id: string, target: import('three').Vector3) => { pan: number; tilt: number } | null;
   getModelRoot: (id: string) => Object3D | null;
 }
 
@@ -103,6 +104,7 @@ export function SequencerBridge({
       },
       getSnapshot: () => sequencerRef.current?.getSnapshot() ?? {},
       getFixtureRoot: (id) => managerRef.current?.getFixtureRoot(id) ?? null,
+      aimFixture: (id, target) => managerRef.current?.aimFixture(id, target) ?? null,
       getModelRoot: (id) => modelManagerRef.current?.getModelRoot(id) ?? null,
     };
   }

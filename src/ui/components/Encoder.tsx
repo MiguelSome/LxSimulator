@@ -36,6 +36,8 @@ export function Encoder({
 }: EncoderProps) {
   const dragRef = useRef<{ y: number; value: number } | null>(null);
   const [active, setActive] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(Math.round(value)));
   const normalized = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const knobAngle = START + normalized * SWEEP;
 
@@ -84,9 +86,42 @@ export function Encoder({
         />
       </svg>
       <span className="text-[10px] uppercase tracking-wider text-slate-400">{label}</span>
-      <span className="font-mono text-[11px] tabular-nums text-slate-200">
-        {Math.round(value)}{unit}
-      </span>
+      {editing ? (
+        <input
+          autoFocus
+          type="number"
+          min={min}
+          max={max}
+          step={step}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => {
+            const raw = Number(draft);
+            if (Number.isFinite(raw)) {
+              const snapped = Math.round(raw / step) * step;
+              onChange(Math.max(min, Math.min(max, snapped)));
+            }
+            setEditing(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') setEditing(false);
+          }}
+          className="h-5 w-14 rounded border border-sky-500/60 bg-[#0B0D10] px-1 text-center font-mono text-[11px] tabular-nums text-slate-100 outline-none"
+        />
+      ) : (
+        <button
+          type="button"
+          onDoubleClick={() => {
+            setDraft(String(Math.round(value)));
+            setEditing(true);
+          }}
+          title="Doble clic para escribir"
+          className="font-mono text-[11px] tabular-nums text-slate-200 hover:text-sky-300"
+        >
+          {Math.round(value)}{unit}
+        </button>
+      )}
     </div>
   );
 }

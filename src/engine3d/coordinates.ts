@@ -95,3 +95,31 @@ export function trussSnapPoints(length: number, step = 0.5): Vec3[] {
   }
   return points;
 }
+
+/** Calcula Pan/Tilt para apuntar el emisor de un foco a un punto mundial. */
+export function calculateFixtureAim(
+  emitterWorld: THREE.Vector3,
+  targetWorld: THREE.Vector3,
+  fixtureRootWorldQuaternion: THREE.Quaternion,
+  panRange: number,
+  tiltRange: number,
+): { pan: number; tilt: number } {
+  const direction = targetWorld.clone().sub(emitterWorld).normalize();
+  const inverseRoot = fixtureRootWorldQuaternion.clone().invert();
+  direction.applyQuaternion(inverseRoot);
+
+  let pan = THREE.MathUtils.radToDeg(Math.atan2(-direction.x, -direction.z));
+  pan = THREE.MathUtils.clamp(pan, -panRange / 2, panRange / 2);
+
+  const panRadians = THREE.MathUtils.degToRad(pan);
+  const sinPan = Math.sin(panRadians);
+  const cosPan = Math.cos(panRadians);
+  const zAfterPan = sinPan * direction.x + cosPan * direction.z;
+  let tilt = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(-zAfterPan, -1, 1)));
+  tilt = THREE.MathUtils.clamp(tilt, -tiltRange / 2, tiltRange / 2);
+
+  return {
+    pan: Math.round(pan),
+    tilt: Math.round(tilt),
+  };
+}

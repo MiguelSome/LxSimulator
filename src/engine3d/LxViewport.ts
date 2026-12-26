@@ -33,6 +33,8 @@ export class LxViewport {
   private gizmoTarget: THREE.Object3D | null = null;
   private onGizmoMove: ((position: THREE.Vector3) => void) | null = null;
   private onModelPick: ((id: string | null) => void) | null = null;
+  private onAimTarget: ((position: THREE.Vector3) => void) | null = null;
+  private readonly floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly handleCanvasPointerDown = (event: PointerEvent): void => {
@@ -65,6 +67,29 @@ export class LxViewport {
       object = object.parent;
     }
   };
+
+  private readonly handleCanvasDoubleClick = (event: MouseEvent): void => {
+    if (event.button !== 2) return;
+    event.preventDefault();
+    this.aimAtClientPosition(event.clientX, event.clientY);
+  };
+
+  private readonly handleContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+  };
+
+  private aimAtClientPosition(clientX: number, clientY: number): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const target = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.floorPlane, target)) {
+      this.onAimTarget?.(target);
+    }
+  }
   private rafId = 0;
   private lastTimestamp = 0;
   private elapsedTime = 0;
@@ -100,6 +125,8 @@ export class LxViewport {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.addEventListener('dblclick', this.handleCanvasDoubleClick);
+    this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     this.resize();
 
     this.syncStage(show, helpers);
@@ -138,6 +165,10 @@ export class LxViewport {
 
   setModelPickCallback(callback?: (id: string | null) => void): void {
     this.onModelPick = callback ?? null;
+  }
+
+  setAimTargetCallback(callback?: (position: THREE.Vector3) => void): void {
+    this.onAimTarget = callback ?? null;
   }
 
   /** Gizmo de traslación para el foco seleccionado en modo Construcción. */
@@ -209,6 +240,8 @@ export class LxViewport {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.removeEventListener('dblclick', this.handleCanvasDoubleClick);
+    this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.frameCallbacks.clear();
     this.setGizmoTarget(null);
     this.stageAssembly?.dispose();
