@@ -12,7 +12,7 @@ export interface ViewportHelperOptions {
   showSelectionRings: boolean;
 }
 
-const FOG_COLOR = 0x07080b;
+const FOG_COLOR = 0x090c12;
 
 export class LxViewport {
   readonly scene = new THREE.Scene();
@@ -159,9 +159,10 @@ export class LxViewport {
 
     const haze = show.atmosphere?.hazeDensity ?? 0.35;
     const ambient = show.atmosphere?.ambientIntensity ?? 0.22;
-    this.fog.density = 0.006 + haze * 0.04;
-    this.ambientLight.intensity = 0.1 + ambient * 0.55;
-    this.fillLight.intensity = 0.12 + ambient * 0.3;
+    // Niebla suave para no fundir el tablado con el fondo; el haz volumétrico usa hazeDensity directamente.
+    this.fog.density = 0.004 + haze * 0.024;
+    this.ambientLight.intensity = 0.14 + ambient * 0.65;
+    this.fillLight.intensity = 0.16 + ambient * 0.4;
   }
 
   dispose(): void {

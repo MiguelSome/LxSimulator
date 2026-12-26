@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import type { Object3D } from 'three';
 import { useConsoleStore, type ConsoleState } from '../core/store';
 import { DEFAULT_FIXTURE_STATE, type FixtureState } from '../core/types';
@@ -33,27 +33,13 @@ export function SequencerBridge({
   viewport: LxViewport | null;
   children: ReactNode;
 }) {
-  const [controller, setController] = useState<ConsoleController | null>(null);
+  const sequencerRef = useRef<CueSequencer | null>(null);
+  const managerRef = useRef<FixtureManager | null>(null);
+  const controllerRef = useRef<ConsoleController | null>(null);
 
-  useEffect(() => {
-    if (!viewport) return;
-    const manager = new FixtureManager(viewport);
-    const sequencer = new CueSequencer(useConsoleStore.getState().show);
-
-    const syncFromStore = (state: ConsoleState) => {
-      sequencer.sync(state.show, state.selection, state.programmer, state.activeCueId);
-      manager.sync(state.show, state.selection, state.showSelectionRings);
-    };
-    syncFromStore(useConsoleStore.getState());
-    const unsubscribe = useConsoleStore.subscribe(syncFromStore);
-
-    const removeFrame = viewport.addFrameCallback((deltaTime, elapsedTime) => {
-      const states = sequencer.tick(deltaTime, elapsedTime);
-      const { selection, showSelectionRings } = useConsoleStore.getState();
-      manager.setTargets(states, selection, showSelectionRings);
-    });
-
-    const api: ConsoleController = {
+  // El controlador existe desde el primer render: los paneles no dependen de que el viewport monte.
+  if (!controllerRef.current) {
+    controllerRef.current = {
       goToCue: (index) => {
         const cues = useConsoleStore.getState().show.cues;
         const cue = cues[Math.max(0, Math.min(cues.length - 1, index))];
@@ -64,20 +50,18 @@ export function SequencerBridge({
         const cues = state.show.cues;
         if (cues.length === 0) return;
         const current = cues.findIndex((c) => c.id === state.activeCueId);
-        const next = Math.min(cues.length - 1, current + 1);
-        state.setActiveCue(cues[next]!.id);
+        state.setActiveCue(cues[Math.min(cues.length - 1, current + 1)]!.id);
       },
       previousCue: () => {
         const state = useConsoleStore.getState();
         const cues = state.show.cues;
         if (cues.length === 0) return;
         const current = cues.findIndex((c) => c.id === state.activeCueId);
-        const prev = Math.max(0, (current === -1 ? 0 : current) - 1);
-        state.setActiveCue(cues[prev]!.id);
+        state.setActiveCue(cues[Math.max(0, (current === -1 ? 0 : current) - 1)]!.id);
       },
       recordCue: (name) => {
         const state = useConsoleStore.getState();
-        const snapshot = sequencer.getSnapshot();
+        const snapshot = sequencerRef.current?.getSnapshot() ?? {};
         const number = state.show.cues.reduce((max, cue) => Math.max(max, cue.number), 0) + 1;
         const cue = {
           id: `cue-${Date.now()}`,
@@ -110,18 +94,43 @@ export function SequencerBridge({
           strobe: 0,
         });
       },
-      getSnapshot: () => sequencer.getSnapshot(),
-      getFixtureRoot: (id) => manager.getFixtureRoot(id),
+      getSnapshot: () => sequencerRef.current?.getSnapshot() ?? {},
+      getFixtureRoot: (id) => managerRef.current?.getFixtureRoot(id) ?? null,
     };
+  }
 
-    setController(api);
+  useEffect(() => {
+    if (!viewport) return;
+    const manager = new FixtureManager(viewport);
+    const sequencer = new CueSequencer(useConsoleStore.getState().show);
+    managerRef.current = manager;
+    sequencerRef.current = sequencer;
+
+    const syncFromStore = (state: ConsoleState) => {
+      sequencer.sync(state.show, state.selection, state.programmer, state.activeCueId);
+      manager.sync(state.show, state.selection, state.showSelectionRings);
+    };
+    syncFromStore(useConsoleStore.getState());
+    const unsubscribe = useConsoleStore.subscribe(syncFromStore);
+
+    const removeFrame = viewport.addFrameCallback((deltaTime, elapsedTime) => {
+      const states = sequencer.tick(deltaTime, elapsedTime);
+      const { selection, showSelectionRings } = useConsoleStore.getState();
+      manager.setTargets(states, selection, showSelectionRings);
+    });
+
     return () => {
       unsubscribe();
       removeFrame();
       manager.dispose();
-      setController(null);
+      managerRef.current = null;
+      sequencerRef.current = null;
     };
   }, [viewport]);
 
-  return <ControllerContext.Provider value={controller}>{children}</ControllerContext.Provider>;
+  return (
+    <ControllerContext.Provider value={controllerRef.current}>
+      {children}
+    </ControllerContext.Provider>
+  );
 }

@@ -76,9 +76,9 @@ function buildTruss(truss: Truss): { group: THREE.Group; snapMesh: THREE.Instanc
 
   const geometry = new THREE.CylinderGeometry(1, 1, 1, 6);
   const material = new THREE.MeshStandardMaterial({
-    color: 0x939ba6,
-    metalness: 0.82,
-    roughness: 0.36,
+    color: 0xa8b0bc,
+    metalness: 0.38,
+    roughness: 0.48,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, segments.length);
   mesh.castShadow = false;
@@ -125,8 +125,8 @@ export function buildStage(show: ShowFile): StageAssembly {
   group.name = 'stage';
 
   const floorMaterial = new THREE.MeshStandardMaterial({
-    color: 0x16181c,
-    roughness: 0.94,
+    color: 0x272c35,
+    roughness: 0.9,
     metalness: 0.02,
   });
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMaterial);
@@ -138,21 +138,26 @@ export function buildStage(show: ShowFile): StageAssembly {
   // Base del tablado para dar volumen al borde de proscenio
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(width, 0.55, depth),
-    new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.95 }),
   );
   plinth.position.y = -0.28;
   group.add(plinth);
 
   const trim = new THREE.Mesh(
     new THREE.BoxGeometry(width + 0.08, 0.1, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6, metalness: 0.3 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x525a68,
+      roughness: 0.55,
+      metalness: 0.25,
+      emissive: 0x12161d,
+    }),
   );
   trim.position.set(0, -0.02, depth / 2 + 0.04);
   group.add(trim);
 
   // Bambalinas laterales y telón de fondo
   const drapeMaterial = new THREE.MeshStandardMaterial({
-    color: 0x0d0f14,
+    color: 0x181d26,
     roughness: 1,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -171,7 +176,7 @@ export function buildStage(show: ShowFile): StageAssembly {
   // Pliegues del telón de fondo (una sola llamada InstancedMesh)
   const pleatCount = Math.max(8, Math.round(width * 2));
   const pleatGeometry = new THREE.BoxGeometry(width / pleatCount * 0.35, height, 0.06);
-  const pleatMaterial = new THREE.MeshStandardMaterial({ color: 0x13161d, roughness: 1 });
+  const pleatMaterial = new THREE.MeshStandardMaterial({ color: 0x222835, roughness: 1 });
   const pleats = new THREE.InstancedMesh(pleatGeometry, pleatMaterial, pleatCount);
   const matrix = new THREE.Matrix4();
   for (let i = 0; i < pleatCount; i += 1) {
@@ -182,21 +187,34 @@ export function buildStage(show: ShowFile): StageAssembly {
   pleats.instanceMatrix.needsUpdate = true;
   group.add(pleats);
 
-  // Tarimas modulares en el fondo del escenario
-  const riserMaterial = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.9 });
+  // Tarimas modulares en el fondo del escenario, con canto visible para leer los escalones
+  const riserMaterial = new THREE.MeshStandardMaterial({ color: 0x303642, roughness: 0.88 });
+  const riserEdgeMaterial = new THREE.MeshStandardMaterial({ color: 0x4b5463, roughness: 0.6 });
   const riser1 = new THREE.Mesh(new THREE.BoxGeometry(width * 0.62, 0.28, 2.2), riserMaterial);
   riser1.position.set(0, 0.14, -depth / 2 + 1.3);
   group.add(riser1);
+  const riser1Edge = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.62, 0.03, 0.04),
+    riserEdgeMaterial,
+  );
+  riser1Edge.position.set(0, 0.285, -depth / 2 + 2.4);
+  group.add(riser1Edge);
   const riser2 = new THREE.Mesh(new THREE.BoxGeometry(width * 0.42, 0.56, 1.3), riserMaterial);
   riser2.position.set(0, 0.28, -depth / 2 + 0.7);
   group.add(riser2);
+  const riser2Edge = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.42, 0.03, 0.04),
+    riserEdgeMaterial,
+  );
+  riser2Edge.position.set(0, 0.565, -depth / 2 + 1.35);
+  group.add(riser2Edge);
 
   // Rejilla métrica y ejes de referencia
   const grid = new THREE.GridHelper(
     Math.max(width, depth),
     Math.max(width, depth),
-    0x334155,
-    0x1e2530,
+    0x526175,
+    0x323c4b,
   );
   grid.position.y = 0.008;
   group.add(grid);
