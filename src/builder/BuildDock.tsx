@@ -34,8 +34,8 @@ export function BuildDock({
   );
 
   return (
-    <div className="pointer-events-auto flex h-full flex-col gap-2 p-2">
-      <div className="flex items-center gap-2">
+    <div className="pointer-events-auto relative flex h-full flex-col gap-1.5 p-2 pr-2">
+      <div className="flex items-center gap-2 pr-72">
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -85,11 +85,11 @@ export function BuildDock({
           </button>
         ))}
       </div>
-      <div className="absolute right-3 top-2 flex gap-1">
-        <button type="button" onClick={() => onRotate(-45)} className="h-7 rounded border border-slate-700 px-2 text-[10px] text-slate-300">↶ 45°</button>
-        <button type="button" onClick={() => onRotate(45)} className="h-7 rounded border border-slate-700 px-2 text-[10px] text-slate-300">↷ 45°</button>
-        <button type="button" onClick={onDuplicate} className="h-7 rounded border border-slate-700 px-2 text-[10px] text-slate-300">Duplicar</button>
-        <button type="button" onClick={onDelete} className="h-7 rounded border border-rose-500/30 px-2 text-[10px] text-rose-300">Eliminar</button>
+      <div className="absolute right-3 top-2 grid grid-cols-2 gap-1">
+        <button type="button" onClick={() => onRotate(-45)} className="h-7 min-w-16 rounded border border-slate-700 px-2 text-[10px] text-slate-300">↶ 45°</button>
+        <button type="button" onClick={() => onRotate(45)} className="h-7 min-w-16 rounded border border-slate-700 px-2 text-[10px] text-slate-300">↷ 45°</button>
+        <button type="button" onClick={onDuplicate} className="h-7 min-w-16 rounded border border-slate-700 px-2 text-[10px] text-slate-300">Duplicar</button>
+        <button type="button" onClick={onDelete} className="h-7 min-w-16 rounded border border-rose-500/30 px-2 text-[10px] text-rose-300">Eliminar</button>
       </div>
     </div>
   );

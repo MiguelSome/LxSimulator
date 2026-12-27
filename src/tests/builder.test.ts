@@ -4,6 +4,8 @@ import {
   isInsideStage,
   resolvePlacement,
   snapToGrid,
+  boxesOverlapObb,
+  getObbCorners,
 } from '../builder/snapEngine';
 import { useConsoleStore } from '../core/store';
 
@@ -40,6 +42,12 @@ describe('motor de colocación del Constructor', () => {
     expect(result.valid).toBe(false);
   });
 
+  it('usa OBB y esquinas reales para piezas rotadas', () => {
+    const rotated = { x: 0, z: 0, width: 4, depth: 1, rotationY: 45 };
+    expect(getObbCorners(rotated)).toHaveLength(4);
+    expect(boxesOverlapObb(rotated, { x: 2.5, z: 2.5, width: 1, depth: 1 })).toBe(false);
+  });
+
   it('añade, duplica y elimina elementos escénicos del show', () => {
     useConsoleStore.getState().resetShow();
     useConsoleStore.getState().addScenicElement({
@@ -61,5 +69,23 @@ describe('motor de colocación del Constructor', () => {
     expect(copyId).toBeTruthy();
     useConsoleStore.getState().removeScenicElement(copyId!);
     expect(useConsoleStore.getState().show.stage.scenicElements).toHaveLength(1);
+  });
+
+  it('permite elevar una bambalina independientemente del suelo', () => {
+    useConsoleStore.getState().resetShow();
+    useConsoleStore.getState().addScenicElement({
+      id: 'border-test',
+      kind: 'border',
+      name: 'Bambalina',
+      position: [0, 0, 0],
+      rotationY: 0,
+      width: 4,
+      height: 0.8,
+      depth: 0.08,
+      material: 'molton',
+      elevation: 5.5,
+    });
+    const border = useConsoleStore.getState().show.stage.scenicElements?.[0];
+    expect(border?.elevation).toBe(5.5);
   });
 });

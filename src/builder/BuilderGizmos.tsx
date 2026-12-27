@@ -4,9 +4,12 @@ interface BuilderGizmosProps {
   ghost: ScenicElement | null;
   valid: boolean;
   position: [number, number, number] | null;
+  width?: number;
+  height?: number;
+  depth?: number;
 }
 
-export function BuilderGizmos({ ghost, valid, position }: BuilderGizmosProps) {
+export function BuilderGizmos({ ghost, valid, position, width, height, depth }: BuilderGizmosProps) {
   if (!ghost || !position) return null;
   return (
     <div
@@ -20,6 +23,11 @@ export function BuilderGizmos({ ghost, valid, position }: BuilderGizmosProps) {
       <span className="ml-2 text-slate-300">
         X {position[0].toFixed(2)} · Y {position[1].toFixed(2)} · Z {position[2].toFixed(2)}
       </span>
+      {width !== undefined && (
+        <span className="ml-2 border-l border-slate-600 pl-2 text-sky-200">
+          {width.toFixed(2)} × {depth?.toFixed(2)} m · H {height?.toFixed(2)} m
+        </span>
+      )}
     </div>
   );
 }

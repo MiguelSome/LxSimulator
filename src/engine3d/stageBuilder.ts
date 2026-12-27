@@ -155,7 +155,11 @@ function buildScenicElement(element: ScenicElement, ghost = false): THREE.Mesh {
   ]);
   mesh.position.set(
     element.position[0],
-    element.kind === 'riser' ? element.height / 2 : element.height / 2,
+    element.kind === 'riser'
+      ? element.height / 2
+      : element.kind === 'border'
+        ? (element.elevation ?? element.height / 2) - element.height / 2
+        : element.height / 2,
     element.position[2],
   );
   mesh.rotation.y = degToRad(element.rotationY);
@@ -388,7 +392,11 @@ export function buildStage(show: ShowFile): StageAssembly {
         }
         mesh.position.set(
           element.position[0],
-          element.kind === 'riser' ? element.height / 2 : element.height / 2,
+          element.kind === 'riser'
+            ? element.height / 2
+            : element.kind === 'border'
+              ? (element.elevation ?? element.height / 2) - element.height / 2
+              : element.height / 2,
           element.position[2],
         );
         mesh.rotation.y = degToRad(element.rotationY);

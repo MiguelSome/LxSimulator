@@ -98,6 +98,9 @@ function parseScenicElement(value: unknown, path: string): ScenicElement {
     ...(typeof value.parentId === 'string' ? { parentId: value.parentId } : {}),
     ...(typeof value.skirting === 'boolean' ? { skirting: value.skirting } : {}),
     ...(typeof value.frayed === 'boolean' ? { frayed: value.frayed } : {}),
+    ...(typeof value.elevation === 'number'
+      ? { elevation: assertNumber(value.elevation, `${path}.elevation`) }
+      : {}),
   };
 }
 

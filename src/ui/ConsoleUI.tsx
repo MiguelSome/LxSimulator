@@ -429,6 +429,9 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
             ghost={builderGhost}
             valid={builderGhostValid}
             position={builderGhostPosition}
+            width={builderGhost?.width}
+            height={builderGhost?.height}
+            depth={builderGhost?.depth}
           />
         )}
 

@@ -218,6 +218,11 @@ export function BuildPanel() {
             <label className={labelClass}>Rotación
               <input type="number" step="45" value={selectedScenic.rotationY} onChange={(event) => updateScenicElement(selectedScenic.id, { rotationY: Number(event.target.value) })} className={inputClass} />
             </label>
+            {selectedScenic.kind === 'border' && (
+              <label className={labelClass}>Altura Y
+                <input type="number" min={0} step="0.25" value={selectedScenic.elevation ?? selectedScenic.height / 2} onChange={(event) => updateScenicElement(selectedScenic.id, { elevation: Math.max(0, Number(event.target.value)) })} className={inputClass} />
+              </label>
+            )}
           </div>
         </section>
       )}

@@ -57,6 +57,7 @@ export interface ScenicElement {
   parentId?: string;
   skirting?: boolean;
   frayed?: boolean;
+  elevation?: number;
 }
 
 /** Figura de referencia (intérprete) situada sobre el escenario para visualizar la luz. */

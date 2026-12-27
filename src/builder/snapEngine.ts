@@ -13,6 +13,59 @@ export interface SnapResult {
   valid: boolean;
 }
 
+export interface ObbCorner {
+  x: number;
+  z: number;
+}
+
+export function getObbCorners(bounds: Bounds2D): ObbCorner[] {
+  const radians = (bounds.rotationY ?? 0) * Math.PI / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const hx = bounds.width / 2;
+  const hz = bounds.depth / 2;
+  const localCorners: [number, number][] = [
+    [-hx, -hz],
+    [hx, -hz],
+    [hx, hz],
+    [-hx, hz],
+  ];
+  return localCorners.map(([localX, localZ]) => ({
+    x: bounds.x + localX * cos - localZ * sin,
+    z: bounds.z + localX * sin + localZ * cos,
+  }));
+}
+
+function projectCorners(corners: ObbCorner[], axisX: number, axisZ: number): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const corner of corners) {
+    const projection = corner.x * axisX + corner.z * axisZ;
+    min = Math.min(min, projection);
+    max = Math.max(max, projection);
+  }
+  return [min, max];
+}
+
+export function boxesOverlapObb(a: Bounds2D, b: Bounds2D): boolean {
+  const aRadians = (a.rotationY ?? 0) * Math.PI / 180;
+  const bRadians = (b.rotationY ?? 0) * Math.PI / 180;
+  const axes = [
+    [Math.cos(aRadians), Math.sin(aRadians)],
+    [-Math.sin(aRadians), Math.cos(aRadians)],
+    [Math.cos(bRadians), Math.sin(bRadians)],
+    [-Math.sin(bRadians), Math.cos(bRadians)],
+  ];
+  const aCorners = getObbCorners(a);
+  const bCorners = getObbCorners(b);
+  for (const [axisX, axisZ] of axes) {
+    const [aMin, aMax] = projectCorners(aCorners, axisX!, axisZ!);
+    const [bMin, bMax] = projectCorners(bCorners, axisX!, axisZ!);
+    if (aMax <= bMin + 0.001 || bMax <= aMin + 0.001) return false;
+  }
+  return true;
+}
+
 export function snapToGrid(value: number, gridSize: number): number {
   if (gridSize <= 0) return value;
   return Math.round(value / gridSize) * gridSize;
@@ -67,7 +120,7 @@ export function resolvePlacement(
   const snappedZ = snapToGrid(z, gridSize);
   const candidate = { ...bounds, x: snappedX, z: snappedZ };
   const inside = isInsideStage(candidate, stageWidth, stageDepth);
-  const collision = occupied.some((item) => boxesOverlap(candidate, item));
+  const collision = occupied.some((item) => boxesOverlapObb(candidate, item));
   return {
     x: snappedX,
     z: snappedZ,

@@ -15,6 +15,7 @@ export interface ScenicCatalogItem {
   material: ScenicMaterial;
   skirting?: boolean;
   frayed?: boolean;
+  elevation?: number;
 }
 
 export const SCENIC_CATALOG: ScenicCatalogItem[] = [
@@ -81,6 +82,7 @@ export const SCENIC_CATALOG: ScenicCatalogItem[] = [
     depth: 0.08,
     material: 'molton',
     frayed: false,
+    elevation: 5.5,
   },
 ];
 
@@ -100,5 +102,6 @@ export function createScenicElement(
     material: catalogItem.material,
     skirting: catalogItem.skirting,
     frayed: catalogItem.frayed,
+    elevation: catalogItem.elevation,
   };
 }
