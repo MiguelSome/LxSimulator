@@ -238,28 +238,6 @@ export function buildStage(show: ShowFile): StageAssembly {
   pleats.instanceMatrix.needsUpdate = true;
   group.add(pleats);
 
-  // Tarimas modulares en el fondo del escenario, con canto visible para leer los escalones
-  const riserMaterial = new THREE.MeshStandardMaterial({ color: 0x303642, roughness: 0.88 });
-  const riserEdgeMaterial = new THREE.MeshStandardMaterial({ color: 0x4b5463, roughness: 0.6 });
-  const riser1 = new THREE.Mesh(new THREE.BoxGeometry(width * 0.62, 0.28, 2.2), riserMaterial);
-  riser1.position.set(0, 0.14, -depth / 2 + 1.3);
-  group.add(riser1);
-  const riser1Edge = new THREE.Mesh(
-    new THREE.BoxGeometry(width * 0.62, 0.03, 0.04),
-    riserEdgeMaterial,
-  );
-  riser1Edge.position.set(0, 0.285, -depth / 2 + 2.4);
-  group.add(riser1Edge);
-  const riser2 = new THREE.Mesh(new THREE.BoxGeometry(width * 0.42, 0.56, 1.3), riserMaterial);
-  riser2.position.set(0, 0.28, -depth / 2 + 0.7);
-  group.add(riser2);
-  const riser2Edge = new THREE.Mesh(
-    new THREE.BoxGeometry(width * 0.42, 0.03, 0.04),
-    riserEdgeMaterial,
-  );
-  riser2Edge.position.set(0, 0.565, -depth / 2 + 1.35);
-  group.add(riser2Edge);
-
   // Rejilla métrica y ejes de referencia
   const grid = new THREE.GridHelper(
     Math.max(width, depth),
