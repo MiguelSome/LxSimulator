@@ -12,8 +12,8 @@ import { CueList } from './panels/CueList';
 import { ProgrammerPanel } from './panels/ProgrammerPanel';
 import { ShowPanel } from './panels/ShowPanel';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
-import { BuildDock } from '../builder/BuildDock';
 import { BuilderGizmos } from '../builder/BuilderGizmos';
+import { ScenicPanel } from './panels/ScenicPanel';
 import { createScenicElement, SCENIC_CATALOG } from '../builder/catalog';
 import { resolvePlacement } from '../builder/snapEngine';
 import type { ScenicElement } from '../core/types';
@@ -54,11 +54,6 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
   const selection = useConsoleStore((s) => s.selection);
   const scenicSelection = useConsoleStore((s) => s.scenicSelection);
   const builderPlacement = useConsoleStore((s) => s.builderPlacement);
-  const builderGridSize = useConsoleStore((s) => s.builderGridSize);
-  const setBuilderPlacement = useConsoleStore((s) => s.setBuilderPlacement);
-  const setBuilderGridSize = useConsoleStore((s) => s.setBuilderGridSize);
-  const removeScenicElement = useConsoleStore((s) => s.removeScenicElement);
-  const duplicateScenicElement = useConsoleStore((s) => s.duplicateScenicElement);
   const modelSelection = useConsoleStore((s) => s.modelSelection);
   const controller = useConsoleController();
 
@@ -415,26 +410,12 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
         )}
         {rightOpen && (
           <aside className="absolute bottom-0 right-0 top-0 z-10 w-60 border-l border-slate-800 bg-[#14171D]/95 backdrop-blur">
-            <ProgrammerPanel />
+            {mode === 'build' && scenicSelection
+              ? <ScenicPanel />
+              : mode === 'build' && builderPlacement
+                ? <ScenicPanel />
+                : <ProgrammerPanel />}
           </aside>
-        )}
-
-        {mode === 'build' && (
-          <div className="pointer-events-none absolute bottom-2 left-[264px] right-[248px] z-20 h-24 rounded-xl border border-slate-700 bg-[#14171D]/95 shadow-2xl backdrop-blur">
-            <BuildDock
-              placement={builderPlacement}
-              gridSize={builderGridSize}
-              onPlacement={setBuilderPlacement}
-              onGridSize={setBuilderGridSize}
-              onDuplicate={() => {
-                if (scenicSelection) duplicateScenicElement(scenicSelection);
-              }}
-              onDelete={() => {
-                if (scenicSelection) removeScenicElement(scenicSelection);
-              }}
-              onRotate={onScenicRotate}
-            />
-          </div>
         )}
 
         {mode === 'build' && (
