@@ -85,8 +85,8 @@ function buildTruss(truss: Truss): { group: THREE.Group; snapMesh: THREE.Instanc
     roughness: 0.48,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, segments.length);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
 
   const dir = new THREE.Vector3();
   const mid = new THREE.Vector3();
@@ -183,6 +183,7 @@ export function buildStage(show: ShowFile): StageAssembly {
   deck.rotation.x = -Math.PI / 2;
   deck.position.y = 0;
   deck.receiveShadow = true;
+  deck.castShadow = false;
   group.add(deck);
 
   // Base del tablado para dar volumen al borde de proscenio

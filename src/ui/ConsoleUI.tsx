@@ -48,6 +48,8 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
   const showAxes = useConsoleStore((s) => s.showAxes);
   const showSelectionRings = useConsoleStore((s) => s.showSelectionRings);
   const toggleViewportOption = useConsoleStore((s) => s.toggleViewportOption);
+  const workLightEnabled = useConsoleStore((s) => s.workLightEnabled);
+  const setWorkLightEnabled = useConsoleStore((s) => s.setWorkLightEnabled);
   const activeCueId = useConsoleStore((s) => s.activeCueId);
   const selection = useConsoleStore((s) => s.selection);
   const scenicSelection = useConsoleStore((s) => s.scenicSelection);
@@ -314,6 +316,17 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
         <button onClick={exportShow} className="rounded border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-300 hover:border-sky-500/60">Guardar JSON</button>
         <button onClick={() => fileInputRef.current?.click()} className="rounded border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-300 hover:border-sky-500/60">Cargar JSON</button>
         <button onClick={() => { resetShow(); setError(null); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] uppercase tracking-wider text-slate-500 hover:text-slate-200">Reset</button>
+        <button
+          onClick={() => setWorkLightEnabled(!workLightEnabled)}
+          className={`rounded border px-2 py-1 text-[10px] uppercase tracking-wider transition ${
+            workLightEnabled
+              ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
+              : 'border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+          }`}
+          title="Luz de Trabajo (W)"
+        >
+          Luz de Trabajo <span className="ml-1 font-mono opacity-60">W</span>
+        </button>
         <input
           ref={fileInputRef}
           type="file"

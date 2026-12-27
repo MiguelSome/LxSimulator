@@ -116,6 +116,8 @@ export function SequencerBridge({
         state.activeCueId,
         state.fixtureProgrammer,
       );
+      viewport.setWorkLightEnabled(state.workLightEnabled);
+      manager.setWorkLightMode(state.workLightEnabled);
       manager.sync(state.show, state.selection, state.showSelectionRings);
       modelManager.sync(state.show.models ?? [], state.modelSelection, state.showSelectionRings);
     };

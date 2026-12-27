@@ -40,10 +40,12 @@ export interface ConsoleState {
   showGrid: boolean;
   showAxes: boolean;
   showSelectionRings: boolean;
+  workLightEnabled: boolean;
 
   setMode: (mode: ConsoleMode) => void;
   setCameraPreset: (preset: CameraPreset) => void;
   toggleViewportOption: (option: 'showGrid' | 'showAxes' | 'showSelectionRings') => void;
+  setWorkLightEnabled: (enabled: boolean) => void;
   setSelection: (ids: string[]) => void;
   selectByMode: (mode: SelectionMode) => void;
   setProgrammer: (patch: FixtureStatePatch) => void;
@@ -150,10 +152,12 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   showGrid: true,
   showAxes: false,
   showSelectionRings: true,
+  workLightEnabled: false,
 
   setMode: (mode) => set({ mode }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
   toggleViewportOption: (option) => set((state) => ({ [option]: !state[option] })),
+  setWorkLightEnabled: (workLightEnabled) => set({ workLightEnabled }),
 
   setSelection: (ids) => {
     const valid = new Set(get().show.patch.map((f) => f.id));
@@ -639,6 +643,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       activeCueId: null,
       programmer: {},
       fixtureProgrammer: {},
+      workLightEnabled: false,
     });
   },
 
@@ -656,6 +661,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       programmer: {},
       fixtureProgrammer: {},
       cameraPreset: 'foh',
+      workLightEnabled: false,
     }),
 }));
 

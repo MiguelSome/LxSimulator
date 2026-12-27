@@ -100,6 +100,16 @@ describe('Secuenciador de cues', () => {
     expect(cue?.states['fix-02']).toMatchObject({ dimmer: 0.35, color: '#FFFF00' });
   });
 
+  it('activa y desactiva Luz de Trabajo sin modificar la cue activa', () => {
+    useConsoleStore.getState().resetShow();
+    const activeCue = useConsoleStore.getState().activeCueId;
+    useConsoleStore.getState().setWorkLightEnabled(true);
+    expect(useConsoleStore.getState().workLightEnabled).toBe(true);
+    expect(useConsoleStore.getState().activeCueId).toBe(activeCue);
+    useConsoleStore.getState().setWorkLightEnabled(false);
+    expect(useConsoleStore.getState().workLightEnabled).toBe(false);
+  });
+
   it('avanza a la siguiente cue desde el método Go', () => {
     useConsoleStore.getState().resetShow();
     useConsoleStore.getState().setActiveCue('cue-1');

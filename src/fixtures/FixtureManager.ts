@@ -90,6 +90,7 @@ export class FixtureManager {
   private readonly sharedPoolGeometry: THREE.PlaneGeometry;
   private readonly removeFrameCallback: () => void;
   private hazeDensity = 0.35;
+  private workLightEnabled = false;
 
   constructor(viewport: LxViewport) {
     this.viewport = viewport;
@@ -145,6 +146,10 @@ export class FixtureManager {
       runtime.targetColorHex = runtime.target.color.toUpperCase();
       runtime.selectionRing.visible = ringsVisible && selected.has(id);
     }
+  }
+
+  setWorkLightMode(enabled: boolean): void {
+    this.workLightEnabled = enabled;
   }
 
   private removeRuntime(runtime: FixtureRuntime): void {
@@ -244,15 +249,26 @@ export class FixtureManager {
       const shutter = clamp(current.shutter ?? 1, 0, 1);
       const iris = clamp(current.iris ?? 1, 0.05, 1);
       const frost = clamp(current.frost ?? 0, 0, 1);
-      const intensity = clamp(current.dimmer, 0, 1) * strobe * shutter;
+      const intensity = this.workLightEnabled
+        ? 0
+        : clamp(current.dimmer, 0, 1) * strobe * shutter;
 
       runtime.emitter.getWorldPosition(_origin);
       runtime.head.getWorldQuaternion(_quaternion);
       _direction.copy(_down).applyQuaternion(_quaternion);
+      const raycastViewport = this.viewport as LxViewport & {
+        raycastObstacle?: (origin: THREE.Vector3, direction: THREE.Vector3, maxDistance: number) => number | null;
+      };
+      const obstacleDistance = typeof raycastViewport.raycastObstacle === 'function'
+        ? raycastViewport.raycastObstacle(_origin, _direction, 18)
+        : null;
       const hitsFloor = _direction.y < -0.03 && _origin.y > 0.05;
-      const distance = hitsFloor
+      const floorDistance = hitsFloor
         ? clamp(-_origin.y / _direction.y, 0.2, 18)
-        : 14;
+        : 18;
+      const distance = obstacleDistance
+        ? clamp(obstacleDistance, 0.2, floorDistance)
+        : floorDistance;
       const nextLength = runtime.beamLength + (distance - runtime.beamLength) * smoothFactor(deltaTime, 22);
       // Si el haz se acerca al suelo se recorta de inmediato para no atravesarlo
       runtime.beamLength = hitsFloor ? Math.min(nextLength, distance) : nextLength;

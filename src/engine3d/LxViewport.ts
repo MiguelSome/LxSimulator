@@ -3,6 +3,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import type { CameraPreset, ShowFile } from '../core/types';
 import { CameraRig } from './cameraRig';
 import { buildStage, type StageAssembly } from './stageBuilder';
+import { WorkLightMode } from './workLightMode';
 
 export type FrameCallback = (deltaTime: number, elapsedTime: number) => void;
 
@@ -27,6 +28,7 @@ export class LxViewport {
   private readonly ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
   private readonly fillLight = new THREE.HemisphereLight(0x9fb3cf, 0x151c27, 0.22);
   private readonly fog = new THREE.FogExp2(FOG_COLOR, 0.02);
+  private readonly workLightMode: WorkLightMode;
   private stageAssembly: StageAssembly | null = null;
   private stageEnvelopeSignature = '';
   private gizmo: TransformControls | null = null;
@@ -246,6 +248,14 @@ export class LxViewport {
     this.renderer.domElement.style.height = '100%';
     container.appendChild(this.renderer.domElement);
 
+    this.workLightMode = new WorkLightMode(
+      this.scene,
+      this.renderer,
+      this.ambientLight,
+      this.fillLight,
+      this.fog,
+    );
+
     this.cameraRig = new CameraRig(this.renderer.domElement, show.stage);
     this.cameraRig.controls.addEventListener('start', () => this.onUserCameraMove?.());
 
@@ -290,6 +300,29 @@ export class LxViewport {
 
   setCameraPreset(preset: CameraPreset, stage: ShowFile['stage']): void {
     this.cameraRig.setPreset(preset, stage);
+  }
+
+  setWorkLightEnabled(enabled: boolean): void {
+    this.workLightMode.setEnabled(enabled);
+  }
+
+  isWorkLightEnabled(): boolean {
+    return this.workLightMode.isEnabled();
+  }
+
+  raycastObstacle(
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    maxDistance: number,
+  ): number | null {
+    this.raycaster.set(origin, direction.clone().normalize());
+    this.raycaster.far = maxDistance;
+    const targets = this.stageAssembly?.group
+      ? [this.stageAssembly.group]
+      : [];
+    const hits = this.raycaster.intersectObjects(targets, true);
+    const hit = hits.find((item) => item.distance > 0.12);
+    return hit ? hit.distance : null;
   }
 
   setModelPickCallback(callback?: (id: string | null) => void): void {
@@ -411,6 +444,7 @@ export class LxViewport {
     this.setGizmoTarget(null);
     this.stageAssembly?.dispose();
     this.stageAssembly = null;
+    this.workLightMode.dispose();
     this.cameraRig.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
