@@ -9,6 +9,7 @@ import {
   type FxDefinition,
   type PatchEntry,
   type SelectionMode,
+  type ScenicElement,
   type ShowFile,
   type StageModel,
   type Truss,
@@ -27,6 +28,9 @@ export interface ConsoleState {
   selection: string[];
   modelSelection: string | null;
   trussSelection: string | null;
+  scenicSelection: string | null;
+  builderPlacement: string | null;
+  builderGridSize: 1 | 0.5 | 0.25;
   /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
   programmer: FixtureStatePatch;
   /** Ediciones pendientes del programador conservadas por foco al cambiar la selección. */
@@ -55,6 +59,13 @@ export interface ConsoleState {
   setTrussSelection: (id: string | null) => void;
   updateTruss: (id: string, patch: Partial<Truss>) => void;
   removeTruss: (id: string) => void;
+  setScenicSelection: (id: string | null) => void;
+  setBuilderPlacement: (catalogId: string | null) => void;
+  setBuilderGridSize: (size: 1 | 0.5 | 0.25) => void;
+  addScenicElement: (element: ScenicElement) => void;
+  updateScenicElement: (id: string, patch: Partial<ScenicElement>) => void;
+  removeScenicElement: (id: string) => void;
+  duplicateScenicElement: (id: string) => void;
   addFixture: (entry: PatchEntry) => void;
   addFixtureDefinition: (id: string, definition: import('./types').FixtureDefinition) => void;
   removeFixture: (id: string) => void;
@@ -129,6 +140,9 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   selection: ['fix-01'],
   modelSelection: null,
   trussSelection: null,
+  scenicSelection: null,
+  builderPlacement: null,
+  builderGridSize: 0.5,
   programmer: {},
   fixtureProgrammer: {},
   activeCueId: 'cue-1',
@@ -154,7 +168,14 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
         };
       }
       const programmer = commonFixtureState(selection, states);
-      return { selection, modelSelection: null, trussSelection: null, programmer };
+      return {
+        selection,
+        modelSelection: null,
+        trussSelection: null,
+        scenicSelection: null,
+        builderPlacement: null,
+        programmer,
+      };
     });
   },
 
@@ -172,6 +193,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       trussSelection: id && state.show.stage.trusses.some((truss) => truss.id === id) ? id : null,
       selection: [],
       modelSelection: null,
+      scenicSelection: null,
+      builderPlacement: null,
       programmer: {},
       fixtureProgrammer: {},
     })),
@@ -366,8 +389,9 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     })),
 
   updateTruss: (id, patch) =>
-    set((state) => ({
-      ...commitShow(state, {
+    set((state) => {
+      return {
+        ...commitShow(state, {
         ...state.show,
         stage: {
           ...state.show.stage,
@@ -376,8 +400,9 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
           ),
         },
       }),
-      stageRevision: state.stageRevision + 1,
-    })),
+        stageRevision: state.stageRevision + 1,
+      };
+    }),
 
   removeTruss: (id) =>
     set((state) => ({
@@ -395,6 +420,89 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       trussSelection: state.trussSelection === id ? null : state.trussSelection,
       stageRevision: state.stageRevision + 1,
     })),
+
+  setScenicSelection: (id) =>
+    set((state) => ({
+      scenicSelection: id &&
+        (state.show.stage.scenicElements ?? []).some((element) => element.id === id)
+        ? id
+        : null,
+      builderPlacement: null,
+      trussSelection: null,
+      modelSelection: null,
+      selection: [],
+      programmer: {},
+      fixtureProgrammer: {},
+    })),
+
+  setBuilderPlacement: (catalogId) =>
+    set({ builderPlacement: catalogId, scenicSelection: null, trussSelection: null, modelSelection: null }),
+
+  setBuilderGridSize: (builderGridSize) => set({ builderGridSize }),
+
+  addScenicElement: (element) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        stage: {
+          ...state.show.stage,
+          scenicElements: [...(state.show.stage.scenicElements ?? []), element],
+        },
+      }),
+      scenicSelection: element.id,
+      builderPlacement: null,
+      stageRevision: state.stageRevision + 1,
+    })),
+
+  updateScenicElement: (id, patch) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        stage: {
+          ...state.show.stage,
+          scenicElements: (state.show.stage.scenicElements ?? []).map((element) =>
+            element.id === id ? { ...element, ...patch } : element,
+          ),
+        },
+      }),
+      stageRevision: state.stageRevision + 1,
+    })),
+
+  removeScenicElement: (id) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        stage: {
+          ...state.show.stage,
+          scenicElements: (state.show.stage.scenicElements ?? []).filter((element) => element.id !== id),
+        },
+      }),
+      scenicSelection: state.scenicSelection === id ? null : state.scenicSelection,
+      stageRevision: state.stageRevision + 1,
+    })),
+
+  duplicateScenicElement: (id) =>
+    set((state) => {
+      const source = (state.show.stage.scenicElements ?? []).find((element) => element.id === id);
+      if (!source) return {};
+      const copy: ScenicElement = {
+        ...source,
+        id: `scenic-${Date.now().toString(36)}`,
+        name: `${source.name} copia`,
+        position: [source.position[0] + 0.5, source.position[1], source.position[2] + 0.5],
+      };
+      return {
+        ...commitShow(state, {
+          ...state.show,
+          stage: {
+            ...state.show.stage,
+            scenicElements: [...(state.show.stage.scenicElements ?? []), copy],
+          },
+        }),
+        scenicSelection: copy.id,
+        stageRevision: state.stageRevision + 1,
+      };
+    }),
 
   addFixture: (entry) =>
     set((state) => ({
@@ -526,6 +634,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       selection: [],
       modelSelection: null,
       trussSelection: null,
+      scenicSelection: null,
+      builderPlacement: null,
       activeCueId: null,
       programmer: {},
       fixtureProgrammer: {},
@@ -540,6 +650,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       selection: ['fix-01'],
       modelSelection: null,
       trussSelection: null,
+      scenicSelection: null,
+      builderPlacement: null,
       activeCueId: 'cue-1',
       programmer: {},
       fixtureProgrammer: {},

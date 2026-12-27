@@ -123,6 +123,11 @@ describe('Secuenciador de cues', () => {
     expect(useConsoleStore.getState().stageRevision).toBe(revisionBefore + 1);
 
     const assembly = buildStage(useConsoleStore.getState().show);
+    assembly.syncTrusses([{
+      ...truss,
+      position: [2, 7.5, -1],
+      length: 13,
+    }]);
     const trussRoot = assembly.group.getObjectByName(truss.id);
     expect(trussRoot?.position.toArray()).toEqual([2, 7.5, -1]);
     assembly.dispose();

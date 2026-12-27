@@ -27,6 +27,36 @@ export interface Stage {
   depth: number; // metros (Z)
   height: number; // metros (Y)
   trusses: Truss[];
+  scenicElements?: ScenicElement[];
+}
+
+export type ScenicElementKind =
+  | 'riser'
+  | 'wall'
+  | 'leg'
+  | 'border'
+  | 'model';
+
+export type ScenicMaterial =
+  | 'molton'
+  | 'cyclorama'
+  | 'wood'
+  | 'metal'
+  | 'matte';
+
+export interface ScenicElement {
+  id: string;
+  kind: ScenicElementKind;
+  name: string;
+  position: Vec3;
+  rotationY: number;
+  width: number;
+  height: number;
+  depth: number;
+  material: ScenicMaterial;
+  parentId?: string;
+  skirting?: boolean;
+  frayed?: boolean;
 }
 
 /** Figura de referencia (intérprete) situada sobre el escenario para visualizar la luz. */

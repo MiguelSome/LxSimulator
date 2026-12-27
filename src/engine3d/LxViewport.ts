@@ -12,7 +12,7 @@ export interface ViewportHelperOptions {
   showSelectionRings: boolean;
 }
 
-const FOG_COLOR = 0x090c12;
+const FOG_COLOR = 0x18212c;
 
 export class LxViewport {
   readonly scene = new THREE.Scene();
@@ -25,10 +25,10 @@ export class LxViewport {
   private readonly resizeObserver: ResizeObserver;
   private readonly frameCallbacks = new Set<FrameCallback>();
   private readonly ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
-  private readonly fillLight = new THREE.HemisphereLight(0x8fa6c8, 0x090a0d, 0.22);
+  private readonly fillLight = new THREE.HemisphereLight(0x9fb3cf, 0x151c27, 0.22);
   private readonly fog = new THREE.FogExp2(FOG_COLOR, 0.02);
   private stageAssembly: StageAssembly | null = null;
-  private stageSignature = '';
+  private stageEnvelopeSignature = '';
   private gizmo: TransformControls | null = null;
   private gizmoTarget: THREE.Object3D | null = null;
   private onGizmoMove: ((position: THREE.Vector3) => void) | null = null;
@@ -36,6 +36,12 @@ export class LxViewport {
   private onFixturePick: ((id: string, additive: boolean) => void) | null = null;
   private onTrussPick: ((id: string) => void) | null = null;
   private onAimTarget: ((position: THREE.Vector3) => void) | null = null;
+  private onBuilderFloorMove: ((position: THREE.Vector3) => void) | null = null;
+  private onBuilderPlace: ((position: THREE.Vector3) => void) | null = null;
+  private onScenicPick: ((id: string) => void) | null = null;
+  private onScenicMove: ((id: string, position: THREE.Vector3) => void) | null = null;
+  private draggingScenicId: string | null = null;
+  private builderPlacementActive = false;
   private readonly floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
@@ -64,6 +70,11 @@ export class LxViewport {
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const floorTarget = new THREE.Vector3();
+    if (this.builderPlacementActive && this.onBuilderPlace && this.raycaster.ray.intersectPlane(this.floorPlane, floorTarget)) {
+      this.onBuilderPlace(floorTarget);
+      return;
+    }
     const fixtureHits = this.raycaster.intersectObjects(this.fixtureRoot.children, true);
     const fixtureHit = fixtureHits.find((hit) => {
       let object: THREE.Object3D | null = hit.object;
@@ -84,6 +95,27 @@ export class LxViewport {
       }
     }
     const hits = this.raycaster.intersectObjects(this.scene.children, true);
+    const scenicHit = hits.find((hit) => {
+      let object: THREE.Object3D | null = hit.object;
+      while (object) {
+        if (typeof object.userData.scenicId === 'string') return true;
+        object = object.parent;
+      }
+      return false;
+    });
+    if (scenicHit) {
+      let object: THREE.Object3D | null = scenicHit.object;
+      while (object) {
+        if (typeof object.userData.scenicId === 'string') {
+          this.draggingScenicId = object.userData.scenicId;
+          this.cameraRig.controls.enabled = false;
+          this.onScenicPick?.(object.userData.scenicId);
+          this.renderer.domElement.setPointerCapture(event.pointerId);
+          return;
+        }
+        object = object.parent;
+      }
+    }
     const modelHit = hits.find((hit) => {
       let object: THREE.Object3D | null = hit.object;
       while (object) {
@@ -106,6 +138,43 @@ export class LxViewport {
     }
   };
 
+  private readonly handleCanvasPointerMove = (event: PointerEvent): void => {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const target = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.floorPlane, target)) return;
+    if (this.draggingScenicId) {
+      const mesh = this.scene.getObjectByName(this.draggingScenicId);
+      if (mesh) mesh.position.set(target.x, mesh.position.y, target.z);
+    } else if (this.builderPlacementActive) {
+      this.onBuilderFloorMove?.(target);
+    }
+  };
+
+  private readonly handleCanvasPointerUp = (event: PointerEvent): void => {
+    if (this.draggingScenicId) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      this.pointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+      const target = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.floorPlane, target)) {
+        this.onScenicMove?.(this.draggingScenicId, target);
+      }
+      this.draggingScenicId = null;
+      this.cameraRig.controls.enabled = true;
+      if (this.renderer.domElement.hasPointerCapture(event.pointerId)) {
+        this.renderer.domElement.releasePointerCapture(event.pointerId);
+      }
+    }
+  };
+
   private readonly handleContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
   };
@@ -118,6 +187,11 @@ export class LxViewport {
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(this.pointer, this.cameraRig.camera);
+    const floorTarget = new THREE.Vector3();
+    if (this.builderPlacementActive && this.onBuilderPlace && this.raycaster.ray.intersectPlane(this.floorPlane, floorTarget)) {
+      this.onBuilderPlace(floorTarget);
+      return;
+    }
     const hits = this.raycaster.intersectObjects(this.scene.children, true);
     for (const hit of hits) {
       let object: THREE.Object3D | null = hit.object;
@@ -178,6 +252,8 @@ export class LxViewport {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.addEventListener('pointermove', this.handleCanvasPointerMove);
+    this.renderer.domElement.addEventListener('pointerup', this.handleCanvasPointerUp);
     this.renderer.domElement.addEventListener('dblclick', this.handleCanvasDoubleClick);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     this.resize();
@@ -228,6 +304,26 @@ export class LxViewport {
     this.onTrussPick = callback ?? null;
   }
 
+  setBuilderCallbacks(
+    placementActive: boolean,
+    callbacks?: {
+      floorMove?: (position: THREE.Vector3) => void;
+      place?: (position: THREE.Vector3) => void;
+      scenicPick?: (id: string) => void;
+      scenicMove?: (id: string, position: THREE.Vector3) => void;
+    },
+  ): void {
+    this.builderPlacementActive = placementActive;
+    this.onBuilderFloorMove = callbacks?.floorMove ?? null;
+    this.onBuilderPlace = callbacks?.place ?? null;
+    this.onScenicPick = callbacks?.scenicPick ?? null;
+    this.onScenicMove = callbacks?.scenicMove ?? null;
+  }
+
+  setScenicGhost(element: import('../core/types').ScenicElement | null, valid = true): void {
+    this.stageAssembly?.setScenicGhost(element, valid);
+  }
+
   setAimTargetCallback(callback?: (position: THREE.Vector3) => void): void {
     this.onAimTarget = callback ?? null;
   }
@@ -271,15 +367,21 @@ export class LxViewport {
 
   /** Sincroniza escenario, atmósfera y ayudas visuales sin recrear lo que no cambió. */
   syncStage(show: ShowFile, helpers: ViewportHelperOptions): void {
-    const signature = JSON.stringify(show.stage);
-    if (signature !== this.stageSignature) {
+    const envelopeSignature = JSON.stringify({
+      width: show.stage.width,
+      depth: show.stage.depth,
+      height: show.stage.height,
+    });
+    this.stageAssembly?.syncTrusses(show.stage.trusses);
+    this.stageAssembly?.syncScenicElements(show.stage.scenicElements ?? []);
+    if (envelopeSignature !== this.stageEnvelopeSignature) {
       if (this.stageAssembly) {
         this.scene.remove(this.stageAssembly.group);
         this.stageAssembly.dispose();
       }
       this.stageAssembly = buildStage(show);
       this.scene.add(this.stageAssembly.group);
-      this.stageSignature = signature;
+      this.stageEnvelopeSignature = envelopeSignature;
     }
     this.stageAssembly?.setHelpersVisible(
       helpers.showGrid,
@@ -301,6 +403,8 @@ export class LxViewport {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
+    this.renderer.domElement.removeEventListener('pointermove', this.handleCanvasPointerMove);
+    this.renderer.domElement.removeEventListener('pointerup', this.handleCanvasPointerUp);
     this.renderer.domElement.removeEventListener('dblclick', this.handleCanvasDoubleClick);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.frameCallbacks.clear();

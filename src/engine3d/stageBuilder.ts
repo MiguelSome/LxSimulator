@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import type { ShowFile, Truss } from '../core/types';
+import type { ScenicElement, ShowFile, Truss } from '../core/types';
 import { degToRad, TRUSS_RADIUS, trussSnapPoints } from './coordinates';
 import { disposeObject } from './dispose';
 
 export interface StageAssembly {
   group: THREE.Group;
   setHelpersVisible: (grid: boolean, axes: boolean, snapPoints: boolean) => void;
+  syncTrusses: (trusses: readonly Truss[]) => void;
+  syncScenicElements: (elements: readonly ScenicElement[]) => void;
+  setScenicGhost: (element: ScenicElement | null, valid: boolean) => void;
   dispose: () => void;
 }
 
@@ -119,6 +122,48 @@ function buildTruss(truss: Truss): { group: THREE.Group; snapMesh: THREE.Instanc
   return { group, snapMesh };
 }
 
+function scenicMaterial(element: ScenicElement, ghost = false): THREE.MeshStandardMaterial {
+  const colors: Record<ScenicElement['material'], number> = {
+    molton: 0x0a0a0c,
+    cyclorama: 0xe8e8ec,
+    wood: 0x8a6947,
+    metal: 0x9aa2ae,
+    matte: 0xc3c1b8,
+  };
+  return new THREE.MeshStandardMaterial({
+    color: colors[element.material],
+    roughness: element.material === 'metal' ? 0.3 : element.material === 'molton' ? 0.95 : 0.85,
+    metalness: element.material === 'metal' ? 0.8 : 0,
+    transparent: ghost,
+    opacity: ghost ? 0.55 : 1,
+    depthWrite: !ghost,
+  });
+}
+
+function buildScenicElement(element: ScenicElement, ghost = false): THREE.Mesh {
+  const baseHeight = element.kind === 'riser' ? element.height : element.height;
+  const geometry = new THREE.BoxGeometry(element.width, baseHeight, element.depth);
+  const mesh = new THREE.Mesh(geometry, scenicMaterial(element, ghost));
+  mesh.name = element.id;
+  mesh.userData.scenicId = element.id;
+  mesh.userData.scenicSignature = JSON.stringify([
+    element.width,
+    element.height,
+    element.depth,
+    element.material,
+    element.kind,
+  ]);
+  mesh.position.set(
+    element.position[0],
+    element.kind === 'riser' ? element.height / 2 : element.height / 2,
+    element.position[2],
+  );
+  mesh.rotation.y = degToRad(element.rotationY);
+  mesh.castShadow = !ghost;
+  mesh.receiveShadow = !ghost;
+  return mesh;
+}
+
 /** Construye la caja escénica, bambalinas, tarimas, rejilla y todos los trusses. */
 export function buildStage(show: ShowFile): StageAssembly {
   const { width, depth, height } = show.stage;
@@ -126,7 +171,7 @@ export function buildStage(show: ShowFile): StageAssembly {
   group.name = 'stage';
 
   const floorMaterial = new THREE.MeshStandardMaterial({
-    color: 0x272c35,
+    color: 0x2d3440,
     roughness: 0.9,
     metalness: 0.02,
   });
@@ -139,7 +184,7 @@ export function buildStage(show: ShowFile): StageAssembly {
   // Base del tablado para dar volumen al borde de proscenio
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(width, 0.55, depth),
-    new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: 0x171c24, roughness: 0.95 }),
   );
   plinth.position.y = -0.28;
   group.add(plinth);
@@ -158,7 +203,7 @@ export function buildStage(show: ShowFile): StageAssembly {
 
   // Bambalinas laterales y telón de fondo
   const drapeMaterial = new THREE.MeshStandardMaterial({
-    color: 0x181d26,
+    color: 0x202734,
     roughness: 1,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -177,7 +222,7 @@ export function buildStage(show: ShowFile): StageAssembly {
   // Pliegues del telón de fondo (una sola llamada InstancedMesh)
   const pleatCount = Math.max(8, Math.round(width * 2));
   const pleatGeometry = new THREE.BoxGeometry(width / pleatCount * 0.35, height, 0.06);
-  const pleatMaterial = new THREE.MeshStandardMaterial({ color: 0x222835, roughness: 1 });
+  const pleatMaterial = new THREE.MeshStandardMaterial({ color: 0x2a3241, roughness: 1 });
   const pleats = new THREE.InstancedMesh(pleatGeometry, pleatMaterial, pleatCount);
   const matrix = new THREE.Matrix4();
   for (let i = 0; i < pleatCount; i += 1) {
@@ -225,11 +270,31 @@ export function buildStage(show: ShowFile): StageAssembly {
   group.add(axes);
 
   const snapMeshes: THREE.InstancedMesh[] = [];
+  const trussGroups = new Map<string, {
+    group: THREE.Group;
+    snapMesh: THREE.InstancedMesh;
+    length: number;
+    profile: Truss['profile'];
+  }>();
   for (const truss of show.stage.trusses) {
     const built = buildTruss(truss);
     group.add(built.group);
+    trussGroups.set(truss.id, {
+      group: built.group,
+      snapMesh: built.snapMesh,
+      length: truss.length,
+      profile: truss.profile ?? 'triangle',
+    });
     snapMeshes.push(built.snapMesh);
   }
+
+  const scenicMeshes = new Map<string, THREE.Mesh>();
+  for (const element of show.stage.scenicElements ?? []) {
+    const mesh = buildScenicElement(element);
+    scenicMeshes.set(element.id, mesh);
+    group.add(mesh);
+  }
+  let scenicGhost: THREE.Mesh | null = null;
 
   return {
     group,
@@ -237,6 +302,109 @@ export function buildStage(show: ShowFile): StageAssembly {
       grid.visible = showGrid;
       axes.visible = showAxes;
       for (const mesh of snapMeshes) mesh.visible = snapPoints;
+    },
+    syncTrusses: (trusses) => {
+      const activeIds = new Set(trusses.map((truss) => truss.id));
+      for (const [id, runtime] of trussGroups) {
+        if (!activeIds.has(id)) {
+          runtime.group.parent?.remove(runtime.group);
+          disposeObject(runtime.group);
+          const snapIndex = snapMeshes.indexOf(runtime.snapMesh);
+          if (snapIndex >= 0) snapMeshes.splice(snapIndex, 1);
+          trussGroups.delete(id);
+        }
+      }
+      for (const truss of trusses) {
+        let runtime = trussGroups.get(truss.id);
+        const profile = truss.profile ?? 'triangle';
+        if (runtime && (runtime.length !== truss.length || runtime.profile !== profile)) {
+          runtime.group.parent?.remove(runtime.group);
+          disposeObject(runtime.group);
+          const snapIndex = snapMeshes.indexOf(runtime.snapMesh);
+          if (snapIndex >= 0) snapMeshes.splice(snapIndex, 1);
+          const built = buildTruss(truss);
+          group.add(built.group);
+          runtime = {
+            group: built.group,
+            snapMesh: built.snapMesh,
+            length: truss.length,
+            profile,
+          };
+          trussGroups.set(truss.id, runtime);
+          snapMeshes.push(built.snapMesh);
+        }
+        if (!runtime) {
+          const built = buildTruss(truss);
+          group.add(built.group);
+          runtime = {
+            group: built.group,
+            snapMesh: built.snapMesh,
+            length: truss.length,
+            profile,
+          };
+          trussGroups.set(truss.id, runtime);
+          snapMeshes.push(built.snapMesh);
+        }
+        if (runtime) {
+          runtime.group.position.set(...truss.position);
+          runtime.group.rotation.set(
+            degToRad(truss.rotation[0]),
+            degToRad(truss.rotation[1]),
+            degToRad(truss.rotation[2]),
+          );
+        }
+      }
+    },
+    syncScenicElements: (elements) => {
+      const activeIds = new Set(elements.map((element) => element.id));
+      for (const [id, mesh] of scenicMeshes) {
+        if (!activeIds.has(id)) {
+          mesh.parent?.remove(mesh);
+          disposeObject(mesh);
+          scenicMeshes.delete(id);
+        }
+      }
+      for (const element of elements) {
+        let mesh = scenicMeshes.get(element.id);
+        const signature = JSON.stringify([
+          element.width,
+          element.height,
+          element.depth,
+          element.material,
+          element.kind,
+        ]);
+        if (!mesh) {
+          mesh = buildScenicElement(element);
+          scenicMeshes.set(element.id, mesh);
+          group.add(mesh);
+        }
+        if (mesh.userData.scenicSignature !== signature) {
+          mesh.parent?.remove(mesh);
+          disposeObject(mesh);
+          mesh = buildScenicElement(element);
+          mesh.userData.scenicSignature = signature;
+          scenicMeshes.set(element.id, mesh);
+          group.add(mesh);
+        }
+        mesh.position.set(
+          element.position[0],
+          element.kind === 'riser' ? element.height / 2 : element.height / 2,
+          element.position[2],
+        );
+        mesh.rotation.y = degToRad(element.rotationY);
+      }
+    },
+    setScenicGhost: (element, valid) => {
+      if (scenicGhost) {
+        group.remove(scenicGhost);
+        disposeObject(scenicGhost);
+        scenicGhost = null;
+      }
+      if (!element) return;
+      scenicGhost = buildScenicElement(element, true);
+      const material = scenicGhost.material as THREE.MeshStandardMaterial;
+      material.color.set(valid ? 0x38d9a9 : 0xf43f5e);
+      group.add(scenicGhost);
     },
     dispose: () => disposeObject(group),
   };

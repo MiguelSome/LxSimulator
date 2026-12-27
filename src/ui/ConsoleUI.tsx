@@ -12,6 +12,11 @@ import { CueList } from './panels/CueList';
 import { ProgrammerPanel } from './panels/ProgrammerPanel';
 import { ShowPanel } from './panels/ShowPanel';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
+import { BuildDock } from '../builder/BuildDock';
+import { BuilderGizmos } from '../builder/BuilderGizmos';
+import { createScenicElement, SCENIC_CATALOG } from '../builder/catalog';
+import { resolvePlacement } from '../builder/snapEngine';
+import type { ScenicElement } from '../core/types';
 
 const CAMERA_BUTTONS: Array<{ preset: CameraPreset; key: string; label: string }> = [
   { preset: 'foh', key: '1', label: 'FOH' },
@@ -24,6 +29,9 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [builderGhost, setBuilderGhost] = useState<ScenicElement | null>(null);
+  const [builderGhostValid, setBuilderGhostValid] = useState(true);
+  const [builderGhostPosition, setBuilderGhostPosition] = useState<[number, number, number] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const mode = useConsoleStore((s) => s.mode);
@@ -42,6 +50,13 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
   const toggleViewportOption = useConsoleStore((s) => s.toggleViewportOption);
   const activeCueId = useConsoleStore((s) => s.activeCueId);
   const selection = useConsoleStore((s) => s.selection);
+  const scenicSelection = useConsoleStore((s) => s.scenicSelection);
+  const builderPlacement = useConsoleStore((s) => s.builderPlacement);
+  const builderGridSize = useConsoleStore((s) => s.builderGridSize);
+  const setBuilderPlacement = useConsoleStore((s) => s.setBuilderPlacement);
+  const setBuilderGridSize = useConsoleStore((s) => s.setBuilderGridSize);
+  const removeScenicElement = useConsoleStore((s) => s.removeScenicElement);
+  const duplicateScenicElement = useConsoleStore((s) => s.duplicateScenicElement);
   const modelSelection = useConsoleStore((s) => s.modelSelection);
   const controller = useConsoleController();
 
@@ -125,6 +140,147 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
       if (aim) state.setFixtureProgrammer(id, aim);
     }
   }, [controller]);
+
+  const onBuilderFloorMove = useCallback((position: Vector3) => {
+    const state = useConsoleStore.getState();
+    const catalogItem = SCENIC_CATALOG.find((item) => item.id === state.builderPlacement);
+    if (!catalogItem) return;
+    const occupied = (state.show.stage.scenicElements ?? []).map((element) => ({
+      x: element.position[0],
+      z: element.position[2],
+      width: element.width,
+      depth: element.depth,
+      rotationY: element.rotationY,
+    }));
+    const resolved = resolvePlacement(
+      position.x,
+      position.z,
+      {
+        x: position.x,
+        z: position.z,
+        width: catalogItem.width,
+        depth: catalogItem.depth,
+        rotationY: 0,
+      },
+      state.builderGridSize,
+      state.show.stage.width,
+      state.show.stage.depth,
+      occupied,
+    );
+    const element = createScenicElement(catalogItem, [resolved.x, 0, resolved.z]);
+    setBuilderGhost(element);
+    setBuilderGhostValid(resolved.valid);
+    setBuilderGhostPosition([resolved.x, 0, resolved.z]);
+  }, []);
+
+  const onBuilderPlace = useCallback((position: Vector3) => {
+    const state = useConsoleStore.getState();
+    const catalogItem = SCENIC_CATALOG.find((item) => item.id === state.builderPlacement);
+    if (!catalogItem) return;
+    const occupied = (state.show.stage.scenicElements ?? []).map((element) => ({
+      x: element.position[0],
+      z: element.position[2],
+      width: element.width,
+      depth: element.depth,
+      rotationY: element.rotationY,
+    }));
+    const resolved = resolvePlacement(
+      position.x,
+      position.z,
+      {
+        x: position.x,
+        z: position.z,
+        width: catalogItem.width,
+        depth: catalogItem.depth,
+        rotationY: 0,
+      },
+      state.builderGridSize,
+      state.show.stage.width,
+      state.show.stage.depth,
+      occupied,
+    );
+    if (!resolved.valid) return;
+    state.addScenicElement(createScenicElement(catalogItem, [resolved.x, 0, resolved.z]));
+  }, []);
+
+  const onScenicPick = useCallback((id: string) => {
+    useConsoleStore.getState().setScenicSelection(id);
+  }, []);
+
+  const onScenicMove = useCallback((id: string, position: Vector3) => {
+    const state = useConsoleStore.getState();
+    const element = (state.show.stage.scenicElements ?? []).find((item) => item.id === id);
+    if (!element) return;
+    const occupied = (state.show.stage.scenicElements ?? [])
+      .filter((item) => item.id !== id)
+      .map((item) => ({
+        x: item.position[0],
+        z: item.position[2],
+        width: item.width,
+        depth: item.depth,
+        rotationY: item.rotationY,
+      }));
+    const resolved = resolvePlacement(
+      position.x,
+      position.z,
+      { x: position.x, z: position.z, width: element.width, depth: element.depth, rotationY: element.rotationY },
+      state.builderGridSize,
+      state.show.stage.width,
+      state.show.stage.depth,
+      occupied,
+    );
+    if (!resolved.valid) return;
+    state.updateScenicElement(id, { position: [resolved.x, element.position[1], resolved.z] });
+  }, []);
+
+  const onScenicRotate = useCallback((degrees: number) => {
+    const state = useConsoleStore.getState();
+    if (!state.scenicSelection) return;
+    const element = (state.show.stage.scenicElements ?? []).find((item) => item.id === state.scenicSelection);
+    if (!element) return;
+    const rotationY = ((element.rotationY + degrees) % 360 + 360) % 360;
+    state.updateScenicElement(element.id, { rotationY });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) return;
+      const state = useConsoleStore.getState();
+      if (event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        onScenicRotate(45);
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
+        event.preventDefault();
+        if (state.scenicSelection) state.duplicateScenicElement(state.scenicSelection);
+      }
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        if (state.scenicSelection) state.removeScenicElement(state.scenicSelection);
+      }
+      if (event.key === 'Escape') {
+        state.setBuilderPlacement(null);
+        setBuilderGhost(null);
+        setBuilderGhostPosition(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onScenicRotate]);
+
+  useEffect(() => {
+    if (!builderPlacement) {
+      setBuilderGhost(null);
+      setBuilderGhostPosition(null);
+    }
+  }, [builderPlacement]);
 
   const activeCue = show.cues.find((cue) => cue.id === activeCueId);
 
@@ -230,6 +386,13 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
           onFixturePick={onFixturePick}
           onTrussPick={onTrussPick}
           onAimTarget={onAimTarget}
+          builderPlacementActive={mode === 'build' && Boolean(builderPlacement)}
+          builderGhost={builderGhost}
+          builderGhostValid={builderGhostValid}
+          onBuilderFloorMove={onBuilderFloorMove}
+          onBuilderPlace={onBuilderPlace}
+          onScenicPick={onScenicPick}
+          onScenicMove={onScenicMove}
         />
 
         {leftOpen && (
@@ -241,6 +404,32 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
           <aside className="absolute bottom-0 right-0 top-0 z-10 w-60 border-l border-slate-800 bg-[#14171D]/95 backdrop-blur">
             <ProgrammerPanel />
           </aside>
+        )}
+
+        {mode === 'build' && (
+          <div className="pointer-events-none absolute bottom-2 left-[264px] right-[248px] z-20 h-24 rounded-xl border border-slate-700 bg-[#14171D]/95 shadow-2xl backdrop-blur">
+            <BuildDock
+              placement={builderPlacement}
+              gridSize={builderGridSize}
+              onPlacement={setBuilderPlacement}
+              onGridSize={setBuilderGridSize}
+              onDuplicate={() => {
+                if (scenicSelection) duplicateScenicElement(scenicSelection);
+              }}
+              onDelete={() => {
+                if (scenicSelection) removeScenicElement(scenicSelection);
+              }}
+              onRotate={onScenicRotate}
+            />
+          </div>
+        )}
+
+        {mode === 'build' && (
+          <BuilderGizmos
+            ghost={builderGhost}
+            valid={builderGhostValid}
+            position={builderGhostPosition}
+          />
         )}
 
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded border border-slate-800 bg-[#0B0D10]/80 px-3 py-1 font-mono text-[10px] text-slate-400 backdrop-blur">

@@ -93,6 +93,24 @@ describe('serialización ShowFile', () => {
     expect(restored.patch.at(-1)?.fixtureModeId).toBe('generic');
   });
 
+  it('conserva los elementos escénicos del Constructor tras guardar y cargar', () => {
+    const show = createDefaultShow();
+    show.stage.scenicElements = [{
+      id: 'riser-test',
+      kind: 'riser',
+      name: 'Practicable de prueba',
+      position: [1.5, 0, -2],
+      rotationY: 45,
+      width: 2,
+      height: 0.4,
+      depth: 1,
+      material: 'wood',
+      skirting: true,
+    }];
+    const restored = parseShowFile(serializeShowFile(show));
+    expect(restored.stage.scenicElements).toEqual(show.stage.scenicElements);
+  });
+
   it('rechaza una altura de intérprete fuera del rango válido', () => {
     const show = createDefaultShow();
     show.models = [{

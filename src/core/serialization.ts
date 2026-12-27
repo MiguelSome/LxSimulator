@@ -9,6 +9,8 @@ import {
   type FixtureState,
   type PatchEntry,
   type ShowFile,
+  type ScenicElement,
+  type ScenicMaterial,
   type SourceReference,
   type FixtureSimulationProfile,
   type StageModel,
@@ -64,6 +66,38 @@ function parseTruss(value: unknown, path: string): Truss {
     length,
     rotation: assertVec3(value.rotation, `${path}.rotation`),
     profile,
+  };
+}
+
+function parseScenicElement(value: unknown, path: string): ScenicElement {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  const kind = assertString(value.kind, `${path}.kind`);
+  if (!['riser', 'wall', 'leg', 'border', 'model'].includes(kind)) {
+    throw new ShowFileError(`${path}.kind desconocido: ${kind}`);
+  }
+  const material = assertString(value.material, `${path}.material`);
+  if (!['molton', 'cyclorama', 'wood', 'metal', 'matte'].includes(material)) {
+    throw new ShowFileError(`${path}.material desconocido: ${material}`);
+  }
+  const width = assertNumber(value.width, `${path}.width`);
+  const height = assertNumber(value.height, `${path}.height`);
+  const depth = assertNumber(value.depth, `${path}.depth`);
+  if (width <= 0 || height <= 0 || depth <= 0) {
+    throw new ShowFileError(`${path}.width/height/depth deben ser > 0`);
+  }
+  return {
+    id: assertString(value.id, `${path}.id`),
+    kind: kind as ScenicElement['kind'],
+    name: assertString(value.name, `${path}.name`),
+    position: assertVec3(value.position, `${path}.position`),
+    rotationY: assertNumber(value.rotationY, `${path}.rotationY`),
+    width,
+    height,
+    depth,
+    material: material as ScenicMaterial,
+    ...(typeof value.parentId === 'string' ? { parentId: value.parentId } : {}),
+    ...(typeof value.skirting === 'boolean' ? { skirting: value.skirting } : {}),
+    ...(typeof value.frayed === 'boolean' ? { frayed: value.frayed } : {}),
   };
 }
 
@@ -307,6 +341,11 @@ export function parseShowFile(json: string): ShowFile {
     throw new ShowFileError('stage.width/depth/height deben ser > 0');
   }
   if (!Array.isArray(stage.trusses)) throw new ShowFileError('stage.trusses debe ser un array');
+  const scenicElements = Array.isArray(stage.scenicElements)
+    ? stage.scenicElements.map((element, i) =>
+        parseScenicElement(element, `stage.scenicElements[${i}]`),
+      )
+    : [];
 
   if (!isRecord(raw.fixtureDefinitions)) {
     throw new ShowFileError('fixtureDefinitions debe ser un objeto');
@@ -347,6 +386,7 @@ export function parseShowFile(json: string): ShowFile {
       depth,
       height,
       trusses: stage.trusses.map((truss, i) => parseTruss(truss, `stage.trusses[${i}]`)),
+      scenicElements,
     },
     fixtureDefinitions,
     patch,
@@ -418,6 +458,7 @@ export function createDefaultShow(): ShowFile {
           profile: 'triangle',
         },
       ],
+      scenicElements: [],
     },
     fixtureDefinitions: {
       'beam-230': {

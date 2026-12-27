@@ -26,6 +26,10 @@ export function BuildPanel() {
   const setTrussSelection = useConsoleStore((s) => s.setTrussSelection);
   const updateTruss = useConsoleStore((s) => s.updateTruss);
   const removeTruss = useConsoleStore((s) => s.removeTruss);
+  const scenicSelection = useConsoleStore((s) => s.scenicSelection);
+  const updateScenicElement = useConsoleStore((s) => s.updateScenicElement);
+  const removeScenicElement = useConsoleStore((s) => s.removeScenicElement);
+  const duplicateScenicElement = useConsoleStore((s) => s.duplicateScenicElement);
   const addFixture = useConsoleStore((s) => s.addFixture);
   const removeFixture = useConsoleStore((s) => s.removeFixture);
   const updatePatchEntry = useConsoleStore((s) => s.updatePatchEntry);
@@ -53,6 +57,7 @@ export function BuildPanel() {
     : undefined;
   const selectedModel = models.find((model) => model.id === modelSelection);
   const selectedTruss = show.stage.trusses.find((truss) => truss.id === trussSelection);
+  const selectedScenic = (show.stage.scenicElements ?? []).find((element) => element.id === scenicSelection);
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3 text-xs">
@@ -124,19 +129,94 @@ export function BuildPanel() {
           </h2>
           <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800 bg-[#14171D] p-2">
             <label className={labelClass}>Altura Y
-              <input type="number" step="0.25" value={selectedTruss.position[1]} onChange={(event) => updateTruss(selectedTruss.id, { position: [selectedTruss.position[0], Number(event.target.value), selectedTruss.position[2]] })} className={inputClass} />
+              <input
+                type="number"
+                step="0.25"
+                value={selectedTruss.position[1]}
+                onChange={(event) => {
+                  if (event.target.value !== '') {
+                    updateTruss(selectedTruss.id, {
+                      position: [selectedTruss.position[0], Number(event.target.value), selectedTruss.position[2]],
+                    });
+                  }
+                }}
+                onBlur={(event) => updateTruss(selectedTruss.id, { position: [selectedTruss.position[0], Number(event.target.value), selectedTruss.position[2]] })}
+                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                className={inputClass}
+              />
             </label>
             <label className={labelClass}>Prof. Z
-              <input type="number" step="0.25" value={selectedTruss.position[2]} onChange={(event) => updateTruss(selectedTruss.id, { position: [selectedTruss.position[0], selectedTruss.position[1], Number(event.target.value)] })} className={inputClass} />
+              <input
+                type="number"
+                step="0.25"
+                value={selectedTruss.position[2]}
+                onChange={(event) => {
+                  if (event.target.value !== '') {
+                    updateTruss(selectedTruss.id, {
+                      position: [selectedTruss.position[0], selectedTruss.position[1], Number(event.target.value)],
+                    });
+                  }
+                }}
+                onBlur={(event) => updateTruss(selectedTruss.id, { position: [selectedTruss.position[0], selectedTruss.position[1], Number(event.target.value)] })}
+                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                className={inputClass}
+              />
             </label>
             <label className={labelClass}>Longitud
-              <input type="number" min={1} step="0.5" value={selectedTruss.length} onChange={(event) => updateTruss(selectedTruss.id, { length: Math.max(1, Number(event.target.value)) })} className={inputClass} />
+              <input
+                type="number"
+                min={1}
+                step="0.5"
+                value={selectedTruss.length}
+                onChange={(event) => {
+                  if (event.target.value !== '') {
+                    updateTruss(selectedTruss.id, { length: Math.max(1, Number(event.target.value)) });
+                  }
+                }}
+                onBlur={(event) => updateTruss(selectedTruss.id, { length: Math.max(1, Number(event.target.value)) })}
+                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                className={inputClass}
+              />
             </label>
             <label className={labelClass}>Perfil
               <select value={selectedTruss.profile ?? 'triangle'} onChange={(event) => updateTruss(selectedTruss.id, { profile: event.target.value as TrussProfile })} className={inputClass}>
                 <option value="triangle">Triangular</option>
                 <option value="square">Cuadrado</option>
               </select>
+            </label>
+          </div>
+        </section>
+      )}
+
+      {selectedScenic && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400">
+              Escenografía · {selectedScenic.name}
+            </h2>
+            <div className="flex gap-1">
+              <button type="button" onClick={() => duplicateScenicElement(selectedScenic.id)} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-400">Duplicar</button>
+              <button type="button" onClick={() => removeScenicElement(selectedScenic.id)} className="rounded border border-rose-500/30 px-1.5 py-0.5 text-[9px] text-rose-300">Eliminar</button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 rounded border border-slate-800 bg-[#14171D] p-2">
+            <label className={labelClass}>X (m)
+              <input type="number" step="0.25" value={selectedScenic.position[0]} onChange={(event) => updateScenicElement(selectedScenic.id, { position: [Number(event.target.value), selectedScenic.position[1], selectedScenic.position[2]] })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Z (m)
+              <input type="number" step="0.25" value={selectedScenic.position[2]} onChange={(event) => updateScenicElement(selectedScenic.id, { position: [selectedScenic.position[0], selectedScenic.position[1], Number(event.target.value)] })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Ancho
+              <input type="number" min={0.1} step="0.1" value={selectedScenic.width} onChange={(event) => updateScenicElement(selectedScenic.id, { width: Math.max(0.1, Number(event.target.value)) })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Alto
+              <input type="number" min={0.1} step="0.1" value={selectedScenic.height} onChange={(event) => updateScenicElement(selectedScenic.id, { height: Math.max(0.1, Number(event.target.value)) })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Profundidad
+              <input type="number" min={0.1} step="0.1" value={selectedScenic.depth} onChange={(event) => updateScenicElement(selectedScenic.id, { depth: Math.max(0.1, Number(event.target.value)) })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Rotación
+              <input type="number" step="45" value={selectedScenic.rotationY} onChange={(event) => updateScenicElement(selectedScenic.id, { rotationY: Number(event.target.value) })} className={inputClass} />
             </label>
           </div>
         </section>
