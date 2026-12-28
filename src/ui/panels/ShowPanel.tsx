@@ -19,6 +19,18 @@ export function ShowPanel() {
   const updateFx = useConsoleStore((s) => s.updateFx);
   const removeFx = useConsoleStore((s) => s.removeFx);
   const setAtmosphere = useConsoleStore((s) => s.setAtmosphere);
+  const flyBarScenes = useConsoleStore((s) => s.show.flyBarScenes ?? []);
+  const scenicElements = useConsoleStore((s) => s.show.stage.scenicElements ?? []);
+  const activeCueId = useConsoleStore((s) => s.activeCueId);
+  const cues = useConsoleStore((s) => s.show.cues);
+  const updateCue = useConsoleStore((s) => s.updateCue);
+  const addFlyBarScene = useConsoleStore((s) => s.addFlyBarScene);
+  const updateFlyBarScene = useConsoleStore((s) => s.updateFlyBarScene);
+  const removeFlyBarScene = useConsoleStore((s) => s.removeFlyBarScene);
+  const machineryPaused = useConsoleStore((s) => s.machineryPaused);
+  const machineryEmergencyStopped = useConsoleStore((s) => s.machineryEmergencyStopped);
+  const setMachineryPaused = useConsoleStore((s) => s.setMachineryPaused);
+  const setMachineryEmergencyStop = useConsoleStore((s) => s.setMachineryEmergencyStop);
 
   const [waveform, setWaveform] = useState<FxWaveform>('sine');
   const [channel, setChannel] = useState<FxChannel>('pan');
@@ -152,6 +164,145 @@ export function ShowPanel() {
             + Añadir FX a selección
           </button>
         </div>
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400">
+          Varas · Automatización
+        </h2>
+        <div className="mb-2 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMachineryPaused(!machineryPaused)}
+            className={`rounded border py-1.5 text-[10px] ${
+              machineryPaused
+                ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                : 'border-slate-700 text-slate-400'
+            }`}
+          >
+            {machineryPaused ? 'Reanudar' : 'Pausar'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMachineryEmergencyStop(!machineryEmergencyStopped)}
+            className={`rounded border py-1.5 text-[10px] ${
+              machineryEmergencyStopped
+                ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
+                : 'border-rose-800/60 text-rose-400'
+            }`}
+          >
+            {machineryEmergencyStopped ? 'Rearmar' : 'Emergencia'}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            const bar = scenicElements.find((element) => element.kind === 'fly_bar');
+            const number = flyBarScenes.length + 1;
+            addFlyBarScene({
+              id: `fly-scene-${Date.now().toString(36)}`,
+              name: `Escena vara ${number}`,
+              targets: bar
+                ? [{
+                    barId: bar.id,
+                    targetElevation: bar.elevation ?? 6,
+                    duration: 3,
+                    delay: 0,
+                    easing: 's-curve',
+                  }]
+                : [],
+            });
+          }}
+          className="mb-2 w-full rounded bg-sky-500/20 py-1.5 text-[10px] font-medium text-sky-300 ring-1 ring-sky-500/40"
+        >
+          + Escena de varas
+        </button>
+
+        <div className="flex max-h-32 flex-col gap-1 overflow-y-auto">
+          {flyBarScenes.map((scene) => (
+            <div key={scene.id} className="rounded border border-slate-800 bg-[#14171D] p-2">
+              <div className="flex items-center justify-between">
+                <input
+                  value={scene.name}
+                  onChange={(event) => updateFlyBarScene(scene.id, { name: event.target.value })}
+                  className="min-w-0 flex-1 rounded border border-slate-700 bg-[#0B0D10] px-1.5 py-1 font-mono text-[10px] text-slate-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeFlyBarScene(scene.id)}
+                  className="ml-2 text-[10px] text-slate-500 hover:text-rose-300"
+                >
+                  ✕
+                </button>
+              </div>
+              {scene.targets.map((target, index) => (
+                <div key={`${scene.id}-${target.barId}-${index}`} className="mt-1 grid grid-cols-2 gap-1">
+                  <label className={labelClass}>Altura
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={target.targetElevation}
+                      onChange={(event) => updateFlyBarScene(scene.id, {
+                        targets: scene.targets.map((item, targetIndex) =>
+                          targetIndex === index
+                            ? { ...item, targetElevation: Number(event.target.value) }
+                            : item,
+                        ),
+                      })}
+                      className={inputClass}
+                    />
+                  </label>
+                  <label className={labelClass}>Fade (s)
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={target.duration}
+                      onChange={(event) => updateFlyBarScene(scene.id, {
+                        targets: scene.targets.map((item, targetIndex) =>
+                          targetIndex === index
+                            ? { ...item, duration: Math.max(0, Number(event.target.value)) }
+                            : item,
+                        ),
+                      })}
+                      className={inputClass}
+                    />
+                  </label>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {activeCueId && (
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <label className={labelClass}>Escena vinculada
+              <select
+                value={cues.find((cue) => cue.id === activeCueId)?.flyBarSceneId ?? ''}
+                onChange={(event) => updateCue(activeCueId, { flyBarSceneId: event.target.value || undefined })}
+                className={inputClass}
+              >
+                <option value="">Ninguna</option>
+                {flyBarScenes.map((scene) => (
+                  <option key={scene.id} value={scene.id}>{scene.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className={labelClass}>Disparo
+              <select
+                value={cues.find((cue) => cue.id === activeCueId)?.machineryTrigger ?? 'simultaneous'}
+                onChange={(event) => updateCue(activeCueId, { machineryTrigger: event.target.value as 'simultaneous' | 'follow' | 'confirm' })}
+                className={inputClass}
+              >
+                <option value="simultaneous">Disparo conjunto</option>
+                <option value="follow">Seguir a la cue</option>
+                <option value="confirm">Esperar confirmación</option>
+              </select>
+            </label>
+          </div>
+        )}
       </section>
 
       <section>

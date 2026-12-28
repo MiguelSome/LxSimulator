@@ -288,6 +288,7 @@ export class LxViewport {
     this.elapsedTime += deltaTime;
 
     for (const callback of this.frameCallbacks) callback(deltaTime, this.elapsedTime);
+    this.stageAssembly?.updateMachinery(deltaTime);
     this.cameraRig.update(deltaTime);
     this.renderer.render(this.scene, this.cameraRig.camera);
     this.rafId = requestAnimationFrame(this.tick);
@@ -304,6 +305,14 @@ export class LxViewport {
 
   setWorkLightEnabled(enabled: boolean): void {
     this.workLightMode.setEnabled(enabled);
+  }
+
+  setMachineryScene(
+    scene: import('../core/types').FlyBarScene | null,
+    paused: boolean,
+    emergencyStopped: boolean,
+  ): void {
+    this.stageAssembly?.setFlyBarScene(scene, paused, emergencyStopped);
   }
 
   isWorkLightEnabled(): boolean {
@@ -404,6 +413,7 @@ export class LxViewport {
       width: show.stage.width,
       depth: show.stage.depth,
       height: show.stage.height,
+      masking: show.stage.masking,
     });
     this.stageAssembly?.syncTrusses(show.stage.trusses);
     this.stageAssembly?.syncScenicElements(show.stage.scenicElements ?? []);

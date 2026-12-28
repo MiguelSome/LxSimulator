@@ -84,6 +84,17 @@ export const SCENIC_CATALOG: ScenicCatalogItem[] = [
     frayed: false,
     elevation: 5.5,
   },
+  {
+    id: 'fly-bar',
+    kind: 'fly_bar',
+    name: 'Vara de tiro',
+    category: 'Aforo y Cámara Negra',
+    width: 10,
+    height: 0.12,
+    depth: 0.12,
+    material: 'metal',
+    elevation: 6,
+  },
 ];
 
 export function createScenicElement(

@@ -10,6 +10,9 @@ import {
   type PatchEntry,
   type SelectionMode,
   type ScenicElement,
+  type Stage,
+  type StagePreset,
+  type FlyBarScene,
   type ShowFile,
   type StageModel,
   type Truss,
@@ -31,6 +34,7 @@ export interface ConsoleState {
   scenicSelection: string | null;
   builderPlacement: string | null;
   builderGridSize: 1 | 0.5 | 0.25;
+  builderActive: boolean;
   /** Atributos modificados en el programador (sin valores por defecto); el motor 3D interpola. */
   programmer: FixtureStatePatch;
   /** Ediciones pendientes del programador conservadas por foco al cambiar la selección. */
@@ -41,6 +45,8 @@ export interface ConsoleState {
   showAxes: boolean;
   showSelectionRings: boolean;
   workLightEnabled: boolean;
+  machineryPaused: boolean;
+  machineryEmergencyStopped: boolean;
 
   setMode: (mode: ConsoleMode) => void;
   setCameraPreset: (preset: CameraPreset) => void;
@@ -64,10 +70,18 @@ export interface ConsoleState {
   setScenicSelection: (id: string | null) => void;
   setBuilderPlacement: (catalogId: string | null) => void;
   setBuilderGridSize: (size: 1 | 0.5 | 0.25) => void;
+  setBuilderActive: (active: boolean) => void;
   addScenicElement: (element: ScenicElement) => void;
   updateScenicElement: (id: string, patch: Partial<ScenicElement>) => void;
   removeScenicElement: (id: string) => void;
   duplicateScenicElement: (id: string) => void;
+  setStagePreset: (preset: StagePreset) => void;
+  updateStage: (patch: Partial<Stage>) => void;
+  addFlyBarScene: (scene: FlyBarScene) => void;
+  updateFlyBarScene: (id: string, patch: Partial<FlyBarScene>) => void;
+  removeFlyBarScene: (id: string) => void;
+  setMachineryPaused: (paused: boolean) => void;
+  setMachineryEmergencyStop: (stopped: boolean) => void;
   addFixture: (entry: PatchEntry) => void;
   addFixtureDefinition: (id: string, definition: import('./types').FixtureDefinition) => void;
   removeFixture: (id: string) => void;
@@ -144,6 +158,7 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   trussSelection: null,
   scenicSelection: null,
   builderPlacement: null,
+  builderActive: false,
   builderGridSize: 0.5,
   programmer: {},
   fixtureProgrammer: {},
@@ -153,6 +168,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
   showAxes: false,
   showSelectionRings: true,
   workLightEnabled: false,
+  machineryPaused: false,
+  machineryEmergencyStopped: false,
 
   setMode: (mode) => set({ mode }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
@@ -443,6 +460,21 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     set({ builderPlacement: catalogId, scenicSelection: null, trussSelection: null, modelSelection: null }),
 
   setBuilderGridSize: (builderGridSize) => set({ builderGridSize }),
+  setBuilderActive: (builderActive) =>
+    set((state) => ({
+      builderActive,
+      mode: builderActive ? 'build' : state.mode,
+      ...(builderActive
+        ? {
+            workLightEnabled: true,
+            trussSelection: null,
+            selection: [],
+            modelSelection: null,
+          }
+        : {
+            builderPlacement: null,
+          }),
+    })),
 
   addScenicElement: (element) =>
     set((state) => ({
@@ -459,18 +491,40 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
     })),
 
   updateScenicElement: (id, patch) =>
-    set((state) => ({
-      ...commitShow(state, {
-        ...state.show,
-        stage: {
-          ...state.show.stage,
-          scenicElements: (state.show.stage.scenicElements ?? []).map((element) =>
-            element.id === id ? { ...element, ...patch } : element,
-          ),
-        },
-      }),
-      stageRevision: state.stageRevision + 1,
-    })),
+    set((state) => {
+      const elements = (state.show.stage.scenicElements ?? []).map((element) =>
+        element.id === id ? { ...element, ...patch } : element,
+      );
+      const updated = elements.find((element) => element.id === id);
+      if (updated?.kind === 'fly_bar' && patch.position) {
+        const previous = (state.show.stage.scenicElements ?? []).find((element) => element.id === id);
+        if (previous) {
+          const updatedPosition = updated.position;
+          const previousPosition = previous.position;
+          const delta = [
+            updatedPosition[0] - previousPosition[0],
+            updatedPosition[1] - previousPosition[1],
+            updatedPosition[2] - previousPosition[2],
+          ] as [number, number, number];
+          for (const element of elements) {
+            if (element.parentId === id) {
+              element.position = [
+                element.position[0] + delta[0],
+                element.position[1] + delta[1],
+                element.position[2] + delta[2],
+              ];
+            }
+          }
+        }
+      }
+      return {
+        ...commitShow(state, {
+          ...state.show,
+          stage: { ...state.show.stage, scenicElements: elements },
+        }),
+        stageRevision: state.stageRevision + 1,
+      };
+    }),
 
   removeScenicElement: (id) =>
     set((state) => ({
@@ -507,6 +561,99 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
         stageRevision: state.stageRevision + 1,
       };
     }),
+
+  setStagePreset: (preset) =>
+    set((state) => {
+      const presets = {
+        small: { width: 10, depth: 7, height: 6, embouchureHeight: 6 },
+        standard: { width: 14, depth: 10, height: 8, embouchureHeight: 8 },
+        large: { width: 18, depth: 14, height: 12, embouchureHeight: 12 },
+      } as const;
+      const dimensions = preset === 'custom'
+        ? {
+            width: state.show.stage.width,
+            depth: state.show.stage.depth,
+            height: state.show.stage.height,
+            embouchureHeight: state.show.stage.embouchureHeight ?? state.show.stage.height,
+          }
+        : presets[preset];
+      const scenicElements = (state.show.stage.scenicElements ?? []).map((element) => {
+        const halfWidth = dimensions.width / 2;
+        const halfDepth = dimensions.depth / 2;
+        return {
+          ...element,
+          position: [
+            Math.max(-halfWidth, Math.min(halfWidth, element.position[0])) as number,
+            element.position[1],
+            Math.max(-halfDepth, Math.min(halfDepth, element.position[2])) as number,
+          ] as [number, number, number],
+        };
+      });
+      return {
+        ...commitShow(state, {
+          ...state.show,
+          stage: {
+            ...state.show.stage,
+            ...dimensions,
+            preset,
+            scenicElements,
+          },
+        }),
+        stageRevision: state.stageRevision + 1,
+      };
+    }),
+
+  updateStage: (patch) =>
+    set((state) => {
+      const next = { ...state.show.stage, ...patch, preset: 'custom' as StagePreset };
+      const halfWidth = next.width / 2;
+      const halfDepth = next.depth / 2;
+      const scenicElements = (next.scenicElements ?? []).map((element) => ({
+        ...element,
+        position: [
+          Math.max(-halfWidth, Math.min(halfWidth, element.position[0])) as number,
+          element.position[1],
+          Math.max(-halfDepth, Math.min(halfDepth, element.position[2])) as number,
+        ] as [number, number, number],
+      }));
+      return {
+        ...commitShow(state, {
+          ...state.show,
+          stage: { ...next, scenicElements },
+        }),
+        stageRevision: state.stageRevision + 1,
+      };
+    }),
+
+  addFlyBarScene: (scene) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        flyBarScenes: [...(state.show.flyBarScenes ?? []), scene],
+      }),
+    })),
+
+  updateFlyBarScene: (id, patch) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        flyBarScenes: (state.show.flyBarScenes ?? []).map((scene) =>
+          scene.id === id ? { ...scene, ...patch } : scene,
+        ),
+      }),
+    })),
+
+  removeFlyBarScene: (id) =>
+    set((state) => ({
+      ...commitShow(state, {
+        ...state.show,
+        flyBarScenes: (state.show.flyBarScenes ?? []).filter((scene) => scene.id !== id),
+      }),
+    })),
+
+  setMachineryPaused: (machineryPaused) => set({ machineryPaused }),
+  setMachineryEmergencyStop: (machineryEmergencyStopped) =>
+    set({ machineryEmergencyStopped }),
 
   addFixture: (entry) =>
     set((state) => ({
@@ -644,6 +791,8 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       programmer: {},
       fixtureProgrammer: {},
       workLightEnabled: false,
+      machineryPaused: false,
+      machineryEmergencyStopped: false,
     });
   },
 
@@ -657,11 +806,14 @@ export const useConsoleStore = create<ConsoleState>((set, get) => ({
       trussSelection: null,
       scenicSelection: null,
       builderPlacement: null,
+      builderActive: false,
       activeCueId: 'cue-1',
       programmer: {},
       fixtureProgrammer: {},
       cameraPreset: 'foh',
       workLightEnabled: false,
+      machineryPaused: false,
+      machineryEmergencyStopped: false,
     }),
 }));
 

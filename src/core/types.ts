@@ -28,6 +28,21 @@ export interface Stage {
   height: number; // metros (Y)
   trusses: Truss[];
   scenicElements?: ScenicElement[];
+  preset?: StagePreset;
+  embouchureHeight?: number;
+  masking?: BlackoutMasking;
+}
+
+export type StagePreset = 'small' | 'standard' | 'large' | 'custom';
+
+export interface BlackoutMasking {
+  enabled: boolean;
+  houseCurtain: boolean;
+  leftLegs: boolean;
+  rightLegs: boolean;
+  borders: boolean;
+  backdrop: boolean;
+  cyclorama: boolean;
 }
 
 export type ScenicElementKind =
@@ -35,7 +50,10 @@ export type ScenicElementKind =
   | 'wall'
   | 'leg'
   | 'border'
-  | 'model';
+  | 'model'
+  | 'fly_bar'
+  | 'house_curtain'
+  | 'cyclorama';
 
 export type ScenicMaterial =
   | 'molton'
@@ -58,6 +76,10 @@ export interface ScenicElement {
   skirting?: boolean;
   frayed?: boolean;
   elevation?: number;
+  elevationMin?: number;
+  elevationMax?: number;
+  label?: string;
+  loadIds?: string[];
 }
 
 /** Figura de referencia (intérprete) situada sobre el escenario para visualizar la luz. */
@@ -209,6 +231,8 @@ export interface PatchEntry {
   label?: string;
   fixtureModeId?: string;
   patchStatus?: 'patched' | 'pending';
+  parentScenicId?: string;
+  parentOffset?: Vec3;
 }
 
 export type FxWaveform = 'sine' | 'cosine' | 'triangle' | 'pwm';
@@ -243,6 +267,26 @@ export interface Cue {
   delay: number; // segundos
   curve: CueCurve;
   states: Record<string, FixtureStatePatch>; // fixtureId -> valores objetivo
+  flyBarSceneId?: string;
+  machineryTrigger?: MachineryCueTrigger;
+}
+
+export type MachineryCueTrigger = 'simultaneous' | 'follow' | 'confirm';
+
+export type MachineryEasing = 'linear' | 's-curve';
+
+export interface FlyBarTarget {
+  barId: string;
+  targetElevation: number;
+  duration: number;
+  delay?: number;
+  easing?: MachineryEasing;
+}
+
+export interface FlyBarScene {
+  id: string;
+  name: string;
+  targets: FlyBarTarget[];
 }
 
 export interface FxDefinition {
@@ -272,6 +316,7 @@ export interface ShowFile {
   fx?: FxDefinition[];
   atmosphere?: AtmosphereSettings;
   models?: StageModel[];
+  flyBarScenes?: FlyBarScene[];
 }
 
 export type ConsoleMode = 'build' | 'show';

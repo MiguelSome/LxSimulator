@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ScenicElement, ShowFile, Truss } from '../core/types';
+import type { FlyBarScene, ScenicElement, ShowFile, Truss } from '../core/types';
 import { degToRad, TRUSS_RADIUS, trussSnapPoints } from './coordinates';
 import { disposeObject } from './dispose';
 
@@ -9,6 +9,8 @@ export interface StageAssembly {
   syncTrusses: (trusses: readonly Truss[]) => void;
   syncScenicElements: (elements: readonly ScenicElement[]) => void;
   setScenicGhost: (element: ScenicElement | null, valid: boolean) => void;
+  setFlyBarScene: (scene: FlyBarScene | null, paused: boolean, emergencyStopped: boolean) => void;
+  updateMachinery: (deltaTime: number) => void;
   dispose: () => void;
 }
 
@@ -141,8 +143,13 @@ function scenicMaterial(element: ScenicElement, ghost = false): THREE.MeshStanda
 }
 
 function buildScenicElement(element: ScenicElement, ghost = false): THREE.Mesh {
-  const baseHeight = element.kind === 'riser' ? element.height : element.height;
-  const geometry = new THREE.BoxGeometry(element.width, baseHeight, element.depth);
+  let geometry: THREE.BufferGeometry;
+  if (element.kind === 'fly_bar') {
+    geometry = new THREE.CylinderGeometry(0.035, 0.035, element.width, 10);
+    geometry.rotateZ(Math.PI / 2);
+  } else {
+    geometry = new THREE.BoxGeometry(element.width, element.height, element.depth);
+  }
   const mesh = new THREE.Mesh(geometry, scenicMaterial(element, ghost));
   mesh.name = element.id;
   mesh.userData.scenicId = element.id;
@@ -159,7 +166,9 @@ function buildScenicElement(element: ScenicElement, ghost = false): THREE.Mesh {
       ? element.height / 2
       : element.kind === 'border'
         ? (element.elevation ?? element.height / 2) - element.height / 2
-        : element.height / 2,
+        : element.kind === 'fly_bar'
+          ? (element.elevation ?? element.position[1])
+          : element.height / 2,
     element.position[2],
   );
   mesh.rotation.y = degToRad(element.rotationY);
@@ -215,12 +224,17 @@ export function buildStage(show: ShowFile): StageAssembly {
   });
   const back = new THREE.Mesh(new THREE.PlaneGeometry(width, height), drapeMaterial);
   back.position.set(0, height / 2, -depth / 2);
+  back.visible = show.stage.masking?.backdrop !== false || show.stage.masking?.cyclorama !== false;
   group.add(back);
 
   for (const side of [-1, 1] as const) {
     const wing = new THREE.Mesh(new THREE.PlaneGeometry(depth, height), drapeMaterial);
     wing.rotation.y = side * (Math.PI / 2);
     wing.position.set(side * (width / 2), height / 2, 0);
+    wing.visible = show.stage.masking?.enabled === true &&
+      (side < 0
+        ? show.stage.masking?.leftLegs !== false
+        : show.stage.masking?.rightLegs !== false);
     group.add(wing);
   }
 
@@ -236,7 +250,28 @@ export function buildStage(show: ShowFile): StageAssembly {
     pleats.setMatrixAt(i, matrix);
   }
   pleats.instanceMatrix.needsUpdate = true;
+  pleats.visible = show.stage.masking?.backdrop !== false || show.stage.masking?.cyclorama !== false;
   group.add(pleats);
+
+  const houseCurtain = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height * 0.72),
+    drapeMaterial,
+  );
+  houseCurtain.position.set(0, height * 0.36, depth / 2 - 0.12);
+  houseCurtain.visible = show.stage.masking?.enabled === true &&
+    show.stage.masking?.houseCurtain !== false;
+  group.add(houseCurtain);
+
+  for (const z of [depth * 0.15, 0, -depth * 0.15]) {
+    const border = new THREE.Mesh(
+      new THREE.BoxGeometry(width * 0.92, 0.55, 0.08),
+      drapeMaterial,
+    );
+    border.position.set(0, height - 0.8, z);
+    border.visible = show.stage.masking?.enabled === true &&
+      show.stage.masking?.borders !== false;
+    group.add(border);
+  }
 
   // Rejilla métrica y ejes de referencia
   const grid = new THREE.GridHelper(
@@ -278,6 +313,15 @@ export function buildStage(show: ShowFile): StageAssembly {
     group.add(mesh);
   }
   let scenicGhost: THREE.Mesh | null = null;
+  const machineryRuntimes = new Map<string, {
+    current: number;
+    target: number;
+    elapsed: number;
+    duration: number;
+    easing: 'linear' | 's-curve';
+  }>();
+  let machineryPaused = false;
+  let machineryEmergencyStopped = false;
 
   return {
     group,
@@ -375,7 +419,9 @@ export function buildStage(show: ShowFile): StageAssembly {
             ? element.height / 2
             : element.kind === 'border'
               ? (element.elevation ?? element.height / 2) - element.height / 2
-              : element.height / 2,
+              : element.kind === 'fly_bar'
+                ? (element.elevation ?? element.position[1])
+                : element.height / 2,
           element.position[2],
         );
         mesh.rotation.y = degToRad(element.rotationY);
@@ -392,6 +438,47 @@ export function buildStage(show: ShowFile): StageAssembly {
       const material = scenicGhost.material as THREE.MeshStandardMaterial;
       material.color.set(valid ? 0x38d9a9 : 0xf43f5e);
       group.add(scenicGhost);
+    },
+    setFlyBarScene: (scene, paused, emergencyStopped) => {
+      machineryPaused = paused;
+      machineryEmergencyStopped = emergencyStopped;
+      machineryRuntimes.clear();
+      if (!scene) return;
+      for (const target of scene.targets) {
+        const mesh = scenicMeshes.get(target.barId);
+        if (!mesh) continue;
+        machineryRuntimes.set(target.barId, {
+          current: mesh.position.y,
+          target: target.targetElevation,
+          elapsed: 0,
+          duration: Math.max(0, target.duration),
+          easing: target.easing ?? 's-curve',
+        });
+      }
+    },
+    updateMachinery: (deltaTime) => {
+      if (machineryPaused || machineryEmergencyStopped) return;
+      for (const [barId, runtime] of machineryRuntimes) {
+        runtime.elapsed += deltaTime;
+        const t = runtime.duration <= 0
+          ? 1
+          : Math.min(1, runtime.elapsed / runtime.duration);
+        const eased = runtime.easing === 's-curve'
+          ? t * t * (3 - 2 * t)
+          : t;
+        const elevation = runtime.current + (runtime.target - runtime.current) * eased;
+        const mesh = scenicMeshes.get(barId);
+        if (!mesh) continue;
+        const previousElevation = mesh.position.y;
+        mesh.position.y = elevation;
+        const deltaY = elevation - previousElevation;
+        if (deltaY !== 0) {
+          for (const [childId, childMesh] of scenicMeshes) {
+            const childElement = show.stage.scenicElements?.find((element) => element.id === childId);
+            if (childElement?.parentId === barId) childMesh.position.y += deltaY;
+          }
+        }
+      }
     },
     dispose: () => disposeObject(group),
   };

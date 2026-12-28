@@ -118,6 +118,18 @@ export function SequencerBridge({
       );
       viewport.setWorkLightEnabled(state.workLightEnabled);
       manager.setWorkLightMode(state.workLightEnabled);
+      const activeCue = state.activeCueId
+        ? state.show.cues.find((cue) => cue.id === state.activeCueId)
+        : undefined;
+      const machineryScene = activeCue?.flyBarSceneId
+        ? (state.show.flyBarScenes ?? []).find((scene) => scene.id === activeCue.flyBarSceneId) ?? null
+        : null;
+      const shouldRunMachinery = activeCue?.machineryTrigger !== 'confirm';
+      viewport.setMachineryScene(
+        shouldRunMachinery ? machineryScene : null,
+        state.machineryPaused,
+        state.machineryEmergencyStopped,
+      );
       manager.sync(state.show, state.selection, state.showSelectionRings);
       modelManager.sync(state.show.models ?? [], state.modelSelection, state.showSelectionRings);
     };

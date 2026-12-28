@@ -36,6 +36,8 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
 
   const mode = useConsoleStore((s) => s.mode);
   const setMode = useConsoleStore((s) => s.setMode);
+  const builderActive = useConsoleStore((s) => s.builderActive);
+  const setBuilderActive = useConsoleStore((s) => s.setBuilderActive);
   const show = useConsoleStore((s) => s.show);
   const history = useConsoleStore((s) => s.history);
   const undo = useConsoleStore((s) => s.undo);
@@ -301,6 +303,19 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
           <span className="self-center px-1 font-mono text-[9px] text-slate-600">B</span>
         </div>
 
+        <button
+          type="button"
+          onClick={() => setBuilderActive(!builderActive)}
+          className={`rounded border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition ${
+            builderActive
+              ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+              : 'border-slate-700 text-slate-400 hover:border-sky-500/50 hover:text-sky-300'
+          }`}
+          title="Abrir o cerrar el Constructor 3D"
+        >
+          Constructor
+        </button>
+
         <div className="h-5 w-px bg-slate-800" />
 
         <button onClick={() => undo()} disabled={history.past.length === 0} className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 disabled:opacity-30" title="Undo (Ctrl+Z)">↶</button>
@@ -410,7 +425,7 @@ function ConsoleContent({ onViewportReady }: { onViewportReady: (viewport: LxVie
         )}
         {rightOpen && (
           <aside className="absolute bottom-0 right-0 top-0 z-10 w-60 border-l border-slate-800 bg-[#14171D]/95 backdrop-blur">
-            {mode === 'build' && scenicSelection
+            {mode === 'build' && (builderActive || scenicSelection || builderPlacement)
               ? <ScenicPanel />
               : mode === 'build' && builderPlacement
                 ? <ScenicPanel />

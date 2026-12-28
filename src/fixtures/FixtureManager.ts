@@ -215,6 +215,18 @@ export class FixtureManager {
   private updateAnchor(runtime: FixtureRuntime, entry: PatchEntry, show: ShowFile): void {
     runtime.entry = entry;
     const { position, mountEuler } = resolveFixtureAnchor(entry, show.stage.trusses);
+    if (entry.parentScenicId) {
+      const parent = (show.stage.scenicElements ?? []).find(
+        (element) => element.id === entry.parentScenicId,
+      );
+      if (parent) {
+        position.set(
+          parent.position[0] + (entry.parentOffset?.[0] ?? 0),
+          parent.position[1] + (entry.parentOffset?.[1] ?? 0),
+          parent.position[2] + (entry.parentOffset?.[2] ?? 0),
+        );
+      }
+    }
     runtime.root.position.copy(position);
     runtime.root.rotation.copy(mountEuler);
   }

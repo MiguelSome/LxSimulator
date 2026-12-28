@@ -468,6 +468,52 @@ export function BuildPanel() {
                 <option value="up">Hacia arriba</option>
               </select>
             </label>
+            <label className={labelClass}>Anclaje decorativo
+              <select
+                value={selectedEntry.parentScenicId ?? ''}
+                onChange={(event) =>
+                  updatePatchEntry(selectedEntry.id, {
+                    parentScenicId: event.target.value || undefined,
+                    parentOffset: event.target.value
+                      ? (selectedEntry.parentOffset ?? [0, 0, 0])
+                      : undefined,
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="">Ninguno</option>
+                {(show.stage.scenicElements ?? []).map((element) => (
+                  <option key={element.id} value={element.id}>
+                    {element.label ?? element.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {selectedEntry.parentScenicId && (
+              <label className={`${labelClass} col-span-2`}>
+                Offset relativo al padre (X, Y, Z)
+                <div className="mt-1 grid grid-cols-3 gap-1">
+                  {[0, 1, 2].map((axis) => (
+                    <input
+                      key={axis}
+                      type="number"
+                      step="0.25"
+                      value={selectedEntry.parentOffset?.[axis as 0 | 1 | 2] ?? 0}
+                      onChange={(event) => {
+                        const offset: [number, number, number] = [
+                          selectedEntry.parentOffset?.[0] ?? 0,
+                          selectedEntry.parentOffset?.[1] ?? 0,
+                          selectedEntry.parentOffset?.[2] ?? 0,
+                        ];
+                        offset[axis as 0 | 1 | 2] = Number(event.target.value);
+                        updatePatchEntry(selectedEntry.id, { parentOffset: offset });
+                      }}
+                      className={inputClass}
+                    />
+                  ))}
+                </div>
+              </label>
+            )}
             {show.fixtureDefinitions[selectedEntry.definitionId]?.modes && (
               <label className={labelClass}>Modo DMX
                 <select

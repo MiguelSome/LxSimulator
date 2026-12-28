@@ -16,6 +16,8 @@ export function ScenicPanel() {
   const updateScenicElement = useConsoleStore((state) => state.updateScenicElement);
   const duplicateScenicElement = useConsoleStore((state) => state.duplicateScenicElement);
   const removeScenicElement = useConsoleStore((state) => state.removeScenicElement);
+  const setStagePreset = useConsoleStore((state) => state.setStagePreset);
+  const updateStage = useConsoleStore((state) => state.updateStage);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('Todas');
 
@@ -44,6 +46,92 @@ export function ScenicPanel() {
           <span className="font-mono text-[10px] text-slate-500">{selected.id}</span>
         )}
       </div>
+
+      <section className="rounded border border-slate-800 bg-[#14171D] p-2">
+        <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-sky-400">
+          Escenario
+        </h3>
+        <label className={labelClass}>
+          Preset
+          <select
+            value={show.stage.preset ?? 'standard'}
+            onChange={(event) =>
+              setStagePreset(event.target.value as 'small' | 'standard' | 'large' | 'custom')
+            }
+            className={inputClass}
+          >
+            <option value="small">Pequeño / Caja negra</option>
+            <option value="standard">Estándar</option>
+            <option value="large">Gran teatro</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </label>
+        {show.stage.preset === 'custom' && (
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <label className={labelClass}>Ancho
+              <input type="number" min={4} max={40} step={0.5} value={show.stage.width} onChange={(event) => updateStage({ width: Math.max(4, Number(event.target.value)) })} className={inputClass} />
+            </label>
+            <label className={labelClass}>Fondo
+              <input type="number" min={4} max={40} step={0.5} value={show.stage.depth} onChange={(event) => updateStage({ depth: Math.max(4, Number(event.target.value)) })} className={inputClass} />
+            </label>
+            <label className={`${labelClass} col-span-2`}>Altura de peine
+              <input type="number" min={3} max={30} step={0.25} value={show.stage.embouchureHeight ?? show.stage.height} onChange={(event) => updateStage({ embouchureHeight: Math.max(3, Number(event.target.value)), height: Math.max(3, Number(event.target.value)) })} className={inputClass} />
+            </label>
+          </div>
+        )}
+        <label className="mt-2 flex items-center justify-between rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-300">
+          Cámara negra completa
+          <input
+            type="checkbox"
+            checked={show.stage.masking?.enabled ?? false}
+            onChange={(event) =>
+              updateStage({
+                masking: {
+                  enabled: event.target.checked,
+                  houseCurtain: show.stage.masking?.houseCurtain ?? true,
+                  leftLegs: show.stage.masking?.leftLegs ?? true,
+                  rightLegs: show.stage.masking?.rightLegs ?? true,
+                  borders: show.stage.masking?.borders ?? true,
+                  backdrop: show.stage.masking?.backdrop ?? true,
+                  cyclorama: show.stage.masking?.cyclorama ?? true,
+                },
+              })
+            }
+            className="accent-sky-400"
+          />
+        </label>
+        {[
+          ['houseCurtain', 'Telón de boca'],
+          ['leftLegs', 'Patas izquierda'],
+          ['rightLegs', 'Patas derecha'],
+          ['borders', 'Bambalinas'],
+          ['backdrop', 'Telón de fondo'],
+          ['cyclorama', 'Ciclorama'],
+        ].map(([key, label]) => (
+          <label key={key} className="mt-1 flex items-center justify-between rounded px-2 py-1 text-[10px] text-slate-400">
+            {label}
+            <input
+              type="checkbox"
+              checked={Boolean(show.stage.masking?.[key as keyof NonNullable<typeof show.stage.masking>] ?? true)}
+              onChange={(event) =>
+                updateStage({
+                  masking: {
+                    enabled: show.stage.masking?.enabled ?? false,
+                    houseCurtain: show.stage.masking?.houseCurtain ?? true,
+                    leftLegs: show.stage.masking?.leftLegs ?? true,
+                    rightLegs: show.stage.masking?.rightLegs ?? true,
+                    borders: show.stage.masking?.borders ?? true,
+                    backdrop: show.stage.masking?.backdrop ?? true,
+                    cyclorama: show.stage.masking?.cyclorama ?? true,
+                    [key as 'houseCurtain' | 'leftLegs' | 'rightLegs' | 'borders' | 'backdrop' | 'cyclorama']: event.target.checked,
+                  },
+                })
+              }
+              className="accent-sky-400"
+            />
+          </label>
+        ))}
+      </section>
 
       <section className="rounded border border-slate-800 bg-[#14171D] p-2">
         <div className="grid grid-cols-2 gap-1.5">

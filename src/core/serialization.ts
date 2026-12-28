@@ -13,6 +13,7 @@ import {
   type ScenicMaterial,
   type SourceReference,
   type FixtureSimulationProfile,
+  type FlyBarScene,
   type StageModel,
   type Truss,
   type VerificationStatus,
@@ -72,7 +73,7 @@ function parseTruss(value: unknown, path: string): Truss {
 function parseScenicElement(value: unknown, path: string): ScenicElement {
   if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
   const kind = assertString(value.kind, `${path}.kind`);
-  if (!['riser', 'wall', 'leg', 'border', 'model'].includes(kind)) {
+  if (!['riser', 'wall', 'leg', 'border', 'model', 'fly_bar', 'house_curtain', 'cyclorama'].includes(kind)) {
     throw new ShowFileError(`${path}.kind desconocido: ${kind}`);
   }
   const material = assertString(value.material, `${path}.material`);
@@ -100,6 +101,16 @@ function parseScenicElement(value: unknown, path: string): ScenicElement {
     ...(typeof value.frayed === 'boolean' ? { frayed: value.frayed } : {}),
     ...(typeof value.elevation === 'number'
       ? { elevation: assertNumber(value.elevation, `${path}.elevation`) }
+      : {}),
+    ...(typeof value.elevationMin === 'number'
+      ? { elevationMin: assertNumber(value.elevationMin, `${path}.elevationMin`) }
+      : {}),
+    ...(typeof value.elevationMax === 'number'
+      ? { elevationMax: assertNumber(value.elevationMax, `${path}.elevationMax`) }
+      : {}),
+    ...(typeof value.label === 'string' ? { label: value.label } : {}),
+    ...(Array.isArray(value.loadIds)
+      ? { loadIds: value.loadIds.filter((id): id is string => typeof id === 'string') }
       : {}),
   };
 }
@@ -286,6 +297,12 @@ function parsePatchEntry(value: unknown, path: string): PatchEntry {
     ...(value.patchStatus === 'pending' || value.patchStatus === 'patched'
       ? { patchStatus: value.patchStatus }
       : {}),
+    ...(typeof value.parentScenicId === 'string'
+      ? { parentScenicId: value.parentScenicId }
+      : {}),
+    ...(value.parentOffset !== undefined
+      ? { parentOffset: assertVec3(value.parentOffset, `${path}.parentOffset`) }
+      : {}),
   };
 }
 
@@ -305,6 +322,14 @@ function parseCue(value: unknown, path: string): Cue {
     delay: assertNumber(value.delay, `${path}.delay`),
     curve: value.curve === 's-curve' ? 's-curve' : 'linear',
     states,
+    ...(typeof value.flyBarSceneId === 'string'
+      ? { flyBarSceneId: value.flyBarSceneId }
+      : {}),
+    ...(value.machineryTrigger === 'simultaneous' ||
+      value.machineryTrigger === 'follow' ||
+      value.machineryTrigger === 'confirm'
+      ? { machineryTrigger: value.machineryTrigger }
+      : {}),
   };
 }
 
@@ -322,6 +347,30 @@ function parseModel(value: unknown, path: string): StageModel {
     ...(value.rotationY !== undefined
       ? { rotationY: assertNumber(value.rotationY, `${path}.rotationY`) }
       : {}),
+  };
+}
+
+function parseFlyBarScene(value: unknown, path: string): FlyBarScene {
+  if (!isRecord(value)) throw new ShowFileError(`${path} debe ser un objeto`);
+  if (!Array.isArray(value.targets)) {
+    throw new ShowFileError(`${path}.targets debe ser un array`);
+  }
+  return {
+    id: assertString(value.id, `${path}.id`),
+    name: assertString(value.name, `${path}.name`),
+    targets: value.targets.map((target, i) => {
+      if (!isRecord(target)) throw new ShowFileError(`${path}.targets[${i}] debe ser un objeto`);
+      const easing = target.easing === 's-curve' ? 's-curve' : 'linear';
+      return {
+        barId: assertString(target.barId, `${path}.targets[${i}].barId`),
+        targetElevation: assertNumber(target.targetElevation, `${path}.targets[${i}].targetElevation`),
+        duration: assertNumber(target.duration, `${path}.targets[${i}].duration`),
+        ...(typeof target.delay === 'number'
+          ? { delay: assertNumber(target.delay, `${path}.targets[${i}].delay`) }
+          : {}),
+        easing,
+      };
+    }),
   };
 }
 
@@ -349,6 +398,34 @@ export function parseShowFile(json: string): ShowFile {
         parseScenicElement(element, `stage.scenicElements[${i}]`),
       )
     : [];
+  const preset = stage.preset === 'small' ||
+    stage.preset === 'standard' ||
+    stage.preset === 'large' ||
+    stage.preset === 'custom'
+    ? stage.preset
+    : 'standard';
+  const embouchureHeight = typeof stage.embouchureHeight === 'number'
+    ? assertNumber(stage.embouchureHeight, 'stage.embouchureHeight')
+    : height;
+  const masking = isRecord(stage.masking)
+    ? {
+        enabled: Boolean(stage.masking.enabled),
+        houseCurtain: Boolean(stage.masking.houseCurtain),
+        leftLegs: Boolean(stage.masking.leftLegs),
+        rightLegs: Boolean(stage.masking.rightLegs),
+        borders: Boolean(stage.masking.borders),
+        backdrop: Boolean(stage.masking.backdrop),
+        cyclorama: Boolean(stage.masking.cyclorama),
+      }
+    : {
+        enabled: false,
+        houseCurtain: true,
+        leftLegs: true,
+        rightLegs: true,
+        borders: true,
+        backdrop: true,
+        cyclorama: true,
+      };
 
   if (!isRecord(raw.fixtureDefinitions)) {
     throw new ShowFileError('fixtureDefinitions debe ser un objeto');
@@ -381,6 +458,11 @@ export function parseShowFile(json: string): ShowFile {
   }
   const models = raw.models as unknown[] | undefined;
   const parsedModels = models?.map((model, i) => parseModel(model, `models[${i}]`));
+  const flyBarScenes = Array.isArray(raw.flyBarScenes)
+    ? raw.flyBarScenes.map((scene, i) =>
+        parseFlyBarScene(scene, `flyBarScenes[${i}]`),
+      )
+    : [];
 
   return {
     version: assertString(raw.version, 'version'),
@@ -390,6 +472,9 @@ export function parseShowFile(json: string): ShowFile {
       height,
       trusses: stage.trusses.map((truss, i) => parseTruss(truss, `stage.trusses[${i}]`)),
       scenicElements,
+      preset,
+      embouchureHeight,
+      masking,
     },
     fixtureDefinitions,
     patch,
@@ -397,6 +482,7 @@ export function parseShowFile(json: string): ShowFile {
     ...(Array.isArray(raw.fx) ? { fx: raw.fx as ShowFile['fx'] } : {}),
     ...(atmosphere ? { atmosphere } : {}),
     ...(parsedModels ? { models: parsedModels } : {}),
+    flyBarScenes,
   };
 }
 
@@ -462,6 +548,17 @@ export function createDefaultShow(): ShowFile {
         },
       ],
       scenicElements: [],
+      preset: 'standard',
+      embouchureHeight: 8,
+      masking: {
+        enabled: false,
+        houseCurtain: true,
+        leftLegs: true,
+        rightLegs: true,
+        borders: true,
+        backdrop: true,
+        cyclorama: true,
+      },
     },
     fixtureDefinitions: {
       'beam-230': {
@@ -573,6 +670,7 @@ export function createDefaultShow(): ShowFile {
       },
     ],
     atmosphere: { hazeDensity: 0.35, ambientIntensity: 0.22 },
+    flyBarScenes: [],
     models: [
       { id: 'actor-01', name: 'Intérprete 1', position: [0, 0, 0], height: 1.75, rotationY: 0 },
     ],

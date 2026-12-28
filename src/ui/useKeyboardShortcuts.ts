@@ -38,6 +38,9 @@ export function useKeyboardShortcuts(onExport: () => void): void {
       if (mod) return;
 
       switch (event.key.toLowerCase()) {
+        case 'b':
+          state.setBuilderActive(!state.builderActive);
+          break;
         case 'w':
           state.setWorkLightEnabled(!state.workLightEnabled);
           break;
